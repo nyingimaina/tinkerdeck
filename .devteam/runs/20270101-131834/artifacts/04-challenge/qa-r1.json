@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "R5",
+      "severity": "blocking",
+      "file": "src/features/quality/SavedReport.test.tsx",
+      "line": 130,
+      "evidence": "R5 acceptance 4 ('Selecting a chart segment or finding in a saved full report shows the same detail as for a freshly run check') has no test. The saved-report fixtures have no findings (`findings: []` at SavedReport.test.tsx:41 and HistoryView.test.tsx:59), SavedReport is given `onDetail={vi.fn()}` that is never asserted (SavedReport.test.tsx:87, 98, 117, 130, 136), and no test in HistoryView or LatestSaved clicks a segment or finding. The detail-pane tests (QualityTab.test.tsx:304-334) use a freshly run check. If SavedReport stopped passing a working onDetail to Outcome, or the saved view stopped showing the pane, no test would fail.",
+      "description": "Nothing proves that a finding or chart segment in a saved full report opens its detail. Add one test that opens a saved full report holding findings (through HistoryView, or SavedReport with a real detail pane), selects a finding and an area segment, and asserts the Detail list shows the rule, place and fix."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src-tauri/tests/quality_history.rs",
+      "line": 30,
+      "evidence": "Edge case 'A saved finding whose rule has since been deleted or reworded is still shown as it was when checked' has no test naming R5. The saved-report round trip (quality_history.rs:127) uses findings with rule_name and rule_check None (lines 30-31), and r3_deleting_a_rule_does_not_change_an_already_shown_result (quality.rs:525) only checks findings already in memory, not a report read back from disk.",
+      "description": "Save a check whose finding has a rule name and check, reword or delete the rule, reopen the report and assert the old wording is still there."
+    },
+    {
+      "cites": "R5",
+      "severity": "advisory",
+      "file": "src/features/quality/QualityReport.test.tsx",
+      "line": 94,
+      "evidence": "R5 acceptance 2 names a report with hundreds of files. The ordering test uses the small default fixture. The order is fixed in the markup, with FileChart now below the findings.",
+      "description": "Run the ordering test with a few hundred files as well, to show the numbers and charts still come first at that size."
+    },
+    {
+      "cites": "A1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/quality_areas.rs",
+      "line": 303,
+      "evidence": "The test parses a CheckResult with verdict 'clean', then calls record(), which writes it back as 'good'. No stored index.json or report file containing 'clean' is read through page() or report(). The serde alias on Verdict (report.rs:21) is still exercised, so removing it would fail the test.",
+      "description": "Write a history index and report holding 'clean' to disk and open them through page() and report()."
+    }
+  ],
+  "verifications": []
+}

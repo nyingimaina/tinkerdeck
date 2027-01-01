@@ -24,7 +24,7 @@ const entry = (over: Partial<HistoryEntry> = {}): HistoryEntry => ({
   finishedAt: new Date(2027, 0, 1, 9, 30).getTime(),
   mode: "baseline",
   commit: null,
-  verdict: "clean",
+  verdict: "good",
   counts: none,
   byArea: { security: none, health: none, efficiency: none, unsorted: none },
   rulesByArea: { security: 1, health: 1, efficiency: 1, unsorted: 0 },
@@ -40,7 +40,7 @@ const result: CheckResult = {
   message: null,
   findings: [],
   counts: none,
-  verdict: "clean",
+  verdict: "good",
   fileCounts: [],
   files: ["a.rs"],
   skippedBinary: [],
@@ -49,6 +49,8 @@ const result: CheckResult = {
   baseline: true,
   notes: [],
   partlyChecked: [],
+  byArea: { security: none, health: none, efficiency: none, unsorted: none },
+  rulesByArea: { security: 1, health: 1, efficiency: 1, unsorted: 0 },
   included: "",
 };
 
@@ -98,7 +100,36 @@ describe("saved results", () => {
     expect(screen.getByText("Needs attention")).toBeInTheDocument();
     expect(screen.getByText("High 0 · Medium 2 · Low 1")).toBeInTheDocument();
     expect(screen.getByText("Not checked: big.rs")).toBeInTheDocument();
-    expect(screen.getByText(/no longer kept/)).toBeInTheDocument();
+    expect(screen.getByText("The findings and files of this check are no longer stored.")).toBeInTheDocument();
+  });
+
+  it("R5/R6: a summary-only report shows the saved numbers per area and charts, and no lists", async () => {
+    const saved: Saved = {
+      state: "summaryOnly",
+      entry: entry({
+        counts: { high: 1, medium: 0, low: 0 },
+        verdict: "blocking",
+        byArea: { security: { high: 1, medium: 0, low: 0 }, health: none, efficiency: none, unsorted: none },
+        rulesByArea: { security: 2, health: 1, efficiency: 0, unsorted: 0 },
+      }),
+      result: null,
+    };
+    render(<SavedReport saved={saved} workspaceName="Shop" onDetail={vi.fn()} />);
+
+    expect(await screen.findByRole("listitem", { name: "Security" })).toHaveTextContent("Blocking");
+    expect(screen.getByRole("listitem", { name: "Health" })).toHaveTextContent("GoodHigh 0");
+    expect(screen.getByRole("listitem", { name: "Efficiency" }).textContent).toBe("EfficiencyNot measured");
+    expect(await screen.findAllByTestId("severity-chart")).toHaveLength(2);
+    expect(screen.queryByRole("list", { name: "Findings" })).toBeNull();
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(screen.queryByText(/Files checked/)).toBeNull();
+  });
+
+  it("R5: a full saved report shows the numbers per area saved with it", async () => {
+    const byArea = { security: none, health: { high: 0, medium: 0, low: 4 }, efficiency: none, unsorted: none };
+    render(<SavedReport saved={{ ...full, entry: entry({ byArea }) }} workspaceName="Shop" onDetail={vi.fn()} />);
+
+    expect(await screen.findByRole("listitem", { name: "Health" })).toHaveTextContent("Needs attention");
   });
 
   it("R2: a check that is gone says it is no longer kept", () => {

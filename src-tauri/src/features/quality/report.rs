@@ -17,7 +17,9 @@ pub const MAX_FINDINGS: usize = 500;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Verdict {
-    Clean,
+    /// Saved as "clean" before the word changed (A1).
+    #[serde(alias = "clean")]
+    Good,
     NeedsAttention,
     Blocking,
 }
@@ -62,7 +64,7 @@ pub fn verdict(counts: Counts) -> Verdict {
     } else if counts.medium > 0 || counts.low > 0 {
         Verdict::NeedsAttention
     } else {
-        Verdict::Clean
+        Verdict::Good
     }
 }
 

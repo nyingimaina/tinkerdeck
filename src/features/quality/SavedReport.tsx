@@ -1,8 +1,13 @@
+import { lazy, Suspense } from "react";
 import type { HistoryEntry, SavedReport as Saved } from "../../api/quality";
 import { MODE_LABELS } from "./checkRuns";
 import { Outcome, type Detail } from "./Outcome";
 import { severityText, verdictWord } from "./reportModel";
 import styles from "./Quality.module.css";
+
+// Both draw charts, so the chart library is still only loaded once there is one to draw.
+const AreaCards = lazy(() => import("./AreaCards").then((m) => ({ default: m.AreaCards })));
+const SeverityBar = lazy(() => import("./SeverityBar").then((m) => ({ default: m.SeverityBar })));
 
 /** The type of a saved check, naming the commit of a `since` check. */
 export function checkType({ mode, commit }: HistoryEntry): string {
@@ -20,8 +25,10 @@ export function checkLabels({ partly, stopped, failed }: HistoryEntry): string[]
   );
 }
 
-/** The rating of a saved check; a run that missed something never reads as a plain Clean. */
-export const ratingOf = (entry: HistoryEntry): string => verdictWord(entry.verdict, checkLabels(entry).length > 0);
+const partlyOf = (entry: HistoryEntry): boolean => checkLabels(entry).length > 0;
+
+/** The rating of a saved check; a run that missed something never reads as a plain Good. */
+export const ratingOf = (entry: HistoryEntry): string => verdictWord(entry.verdict, partlyOf(entry));
 
 interface Props {
   saved: Saved;
@@ -35,6 +42,8 @@ export function SavedReport({ saved, workspaceName, onDetail }: Props) {
   if (state === "gone" || !entry) return <p role="status">This check is no longer kept.</p>;
 
   const labels = checkLabels(entry);
+  const { counts, byArea, rulesByArea } = entry;
+  const found = counts.high + counts.medium + counts.low > 0;
   return (
     <section className={styles.stack} aria-label="Saved result">
       <p className={styles.hint}>
@@ -42,14 +51,21 @@ export function SavedReport({ saved, workspaceName, onDetail }: Props) {
         {labels.length > 0 && ` · ${labels.join(" · ")}`}
       </p>
       {result ? (
-        <Outcome result={result} workspaceName={workspaceName} onDetail={onDetail} />
+        // The numbers saved with the check, never ones worked out from today's rules.
+        <Outcome result={{ ...result, byArea, rulesByArea }} workspaceName={workspaceName} onDetail={onDetail} />
       ) : (
-        <div className={`${styles.verdict} ${styles[entry.verdict]}`}>
-          <p className={styles.verdictWord}>{ratingOf(entry)}</p>
-          <p>{severityText(entry.counts)}</p>
+        <>
+          <div className={`${styles.verdict} ${styles[entry.verdict]}`}>
+            <p className={styles.verdictWord}>{ratingOf(entry)}</p>
+            <p>{severityText(counts)}</p>
+          </div>
+          <Suspense fallback={<p role="status">Drawing the charts…</p>}>
+            <AreaCards byArea={byArea} rulesByArea={rulesByArea} partly={partlyOf(entry)} />
+            {found && <SeverityBar counts={counts} />}
+          </Suspense>
           {entry.missed && <p>Not checked: {entry.missed}</p>}
-          <p className={styles.hint}>The findings and files of this check are no longer kept.</p>
-        </div>
+          <p className={styles.hint}>The findings and files of this check are no longer stored.</p>
+        </>
       )}
     </section>
   );

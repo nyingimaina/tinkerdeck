@@ -1,6 +1,7 @@
 import { useCallback, useRef } from "react";
 import ZestButton from "jattac.libs.web.zest-button";
 import type { CheckResult, Severity } from "../../api/quality";
+import { AreaCards } from "./AreaCards";
 import { PLAIN_CLICK } from "./chartStyle";
 import { FileChart } from "./FileChart";
 import { findingKey, severityOf, severityText, SHOWN_FINDINGS, verdictWord, type Selection } from "./reportModel";
@@ -14,8 +15,9 @@ interface Props {
 }
 
 /**
- * A finished check: the verdict, then the severity bar, the files and the findings worst first, in
- * the order the core sends them. Any other result has no verdict, so nothing is drawn (R7).
+ * A finished check, numbers and charts first (R5): the verdict, the three areas and the severity bar,
+ * what was not checked, then the findings worst first, in the order the core sends them, and the
+ * files. Any other result has no verdict, so nothing is drawn (R7).
  */
 export function QualityReport({ result, workspaceName, onSelect }: Props) {
   // Stable handlers, so a parent re-render does not redraw the memoized charts.
@@ -26,6 +28,7 @@ export function QualityReport({ result, workspaceName, onSelect }: Props) {
 
   const { status, verdict, counts, findings, fileCounts, files, truncated, baseline, notes, partlyChecked } = result;
   if (status !== "done" || !verdict) return null;
+  const { byArea, rulesByArea } = result;
 
   const total = counts.high + counts.medium + counts.low;
   const shown = findings.slice(0, SHOWN_FINDINGS);
@@ -36,7 +39,7 @@ export function QualityReport({ result, workspaceName, onSelect }: Props) {
       <div className={`${styles.verdict} ${styles[verdict]}`} role="status">
         <p className={styles.verdictWord}>{verdictWord(verdict, truncated)}</p>
         {baseline && <p>baseline: whole files</p>}
-        {verdict === "clean" && <p>Hakiri found no broken rule{truncated ? " in the part checked" : ""}.</p>}
+        {verdict === "good" && <p>Hakiri found no broken rule{truncated ? " in the part checked" : ""}.</p>}
         {truncated && (
           <p>{baseline ? "Partly checked: only part of the project was checked." : "Only part of the change was checked."}</p>
         )}
@@ -45,6 +48,9 @@ export function QualityReport({ result, workspaceName, onSelect }: Props) {
           {files.length === 1 ? "file" : "files"} checked
         </p>
       </div>
+
+      <AreaCards byArea={byArea} rulesByArea={rulesByArea} partly={truncated} onSelect={onSelect} />
+      {total > 0 && <SeverityBar counts={counts} onSelect={bySeverity} />}
 
       {(notes.length > 0 || partlyChecked.length > 0) && (
         <ul className={styles.notes} aria-label="Not checked">
@@ -61,8 +67,6 @@ export function QualityReport({ result, workspaceName, onSelect }: Props) {
         <p>No broken rules found in the {baseline ? "files checked" : "changed lines"}.</p>
       ) : (
         <>
-          <SeverityBar counts={counts} onSelect={bySeverity} />
-          <FileChart files={fileCounts} onSelect={byFile} />
           <ul className={styles.findings} aria-label="Findings">
             {shown.map((finding) => {
               const severity = severityOf(finding.severity);
@@ -89,6 +93,7 @@ export function QualityReport({ result, workspaceName, onSelect }: Props) {
             })}
           </ul>
           {more > 0 && <p className={styles.hint}>and {more} more</p>}
+          <FileChart files={fileCounts} onSelect={byFile} />
         </>
       )}
     </section>

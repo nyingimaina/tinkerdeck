@@ -3,16 +3,19 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type Severity = "high" | "medium" | "low";
 export type RuleScope = "global" | "workspace";
+export type Area = "security" | "health" | "efficiency";
 
 export interface Rule {
   id: string;
   text: string;
   severity: Severity;
   check: string;
+  /** Null is "No area yet". */
+  area: Area | null;
 }
 
 /** A rule as typed; the core validates it and names what is missing. */
-export type RuleInput = { id: string; text: string; severity: string; check: string };
+export type RuleInput = { id: string; text: string; severity: string; check: string; area: string };
 
 export interface RulesView {
   notice: string | null;
@@ -39,10 +42,12 @@ export interface Finding {
   severity: Severity;
   reason: string;
   fix: string | null;
+  /** The rule's area when it was checked; null for an unknown rule or one with no area. */
+  area: Area | null;
 }
 
 /** Computed by the app from the findings, never by Hakiri. */
-export type Verdict = "clean" | "needsAttention" | "blocking";
+export type Verdict = "good" | "needsAttention" | "blocking";
 
 export interface SeverityCounts {
   high: number;
@@ -74,7 +79,18 @@ export interface CheckResult {
   notes: string[];
   /** Files too big to send whole. */
   partlyChecked: string[];
+  /** Every finding counted by its rule's area, also those not listed. */
+  byArea: AreaCounts;
+  /** How many rules of each area were in force. */
+  rulesByArea: AreaRules;
   included: string;
+}
+
+export interface SortResult {
+  status: "sorted" | "notNeeded" | "failed" | "notReady" | "cancelled";
+  message: string | null;
+  /** How many rules were given an area. */
+  sorted: number;
 }
 
 export interface StarterResult {
@@ -95,6 +111,9 @@ export interface AreaCounts {
   unsorted: SeverityCounts;
 }
 
+/** How many rules of each area were in force. */
+export type AreaRules = { security: number; health: number; efficiency: number; unsorted: number };
+
 /** One saved check, as kept after its full report is gone too. */
 export interface HistoryEntry {
   id: string;
@@ -107,7 +126,7 @@ export interface HistoryEntry {
   counts: SeverityCounts;
   byArea: AreaCounts;
   /** How many rules of each area were in force. */
-  rulesByArea: { security: number; health: number; efficiency: number; unsorted: number };
+  rulesByArea: AreaRules;
   partly: boolean;
   stopped: boolean;
   failed: boolean;
@@ -157,6 +176,8 @@ export const qualityApi = {
     invoke<CheckResult>("quality_run_check", { workspaceId, mode, commit, requestId, acceptSecrets }),
   starterRules: (workspaceId: string, requestId: string) =>
     invoke<StarterResult>("quality_starter_rules", { workspaceId, requestId }),
+  sortRules: (workspaceId: string, requestId: string) =>
+    invoke<SortResult>("quality_sort_rules", { workspaceId, requestId }),
   historyPage: (workspaceId: string, page: number) =>
     invoke<HistoryPage>("quality_history_page", { workspaceId, page }),
   historyReport: (workspaceId: string, entryId: string) =>

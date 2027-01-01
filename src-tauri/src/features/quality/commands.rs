@@ -7,6 +7,7 @@
 use super::history::{self, Finished};
 use super::range::{self, Mode};
 use super::rules::{self, Rule, RuleInput};
+use super::sorting::{self, SortResult};
 use super::store::{self, RuleStore};
 use super::{run_check_recorded, stack, starter, CheckArgs, CheckResult};
 use crate::commands::AppState;
@@ -27,6 +28,8 @@ const CHECK_RUNNING: &str = "A check is already running. Wait for it to finish a
 const STARTER_WAITS: &str =
     "Another check or rule writing is running, so this workspace's starting \
     rules will be written the next time you open this tab.";
+const SORT_WAITS: &str =
+    "Another check or rule writing is running, so your rules were not sorted into areas.";
 
 /// Admit one check (or starter-rules request) at a time, apart from commit messages (A3).
 pub fn admit_check() -> Result<session::Permit<'static>, String> {
@@ -43,6 +46,11 @@ pub fn admit_starter() -> Result<session::Permit<'static>, starter::StarterResul
         rules: Vec::new(),
         saved: false,
     })
+}
+
+/// The same gate for sorting rules into areas: a busy one leaves them for the next open (R8).
+pub fn admit_sort() -> Result<session::Permit<'static>, SortResult> {
+    admit_check().map_err(|_| SortResult::failed(SORT_WAITS))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -389,6 +397,45 @@ pub async fn quality_run_check(
     })
     .await
     .map_err(|e| format!("The check could not run: {e}"))
+}
+
+/// When the quality tab opens: sort the rules that have no area yet (R8). Emits `task-progress`
+/// only when there is something to sort.
+#[tauri::command]
+pub async fn quality_sort_rules(
+    app: AppHandle,
+    state: State<'_, Arc<AppState>>,
+    workspace_id: String,
+    request_id: String,
+) -> Result<SortResult, String> {
+    require_known(&known_ids(&state), &workspace_id)?;
+    // With nothing to sort, answer without taking the gate or looking for Hakiri.
+    if !sorting::needed(&state.config_dir, &workspace_id) {
+        return Ok(SortResult::not_needed());
+    }
+    let permit = match admit_sort() {
+        Ok(permit) => permit,
+        Err(busy) => return Ok(busy),
+    };
+    let state = Arc::clone(state.inner());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _permit = permit;
+        let Some(spawner) = hakiri_spawner(&state) else {
+            return SortResult::failed(HAKIRI_MISSING);
+        };
+        let (tool, model) = hakiri_choice(&state);
+        sorting::sort(
+            &state.config_dir,
+            &workspace_id,
+            &request_id,
+            tool.as_deref(),
+            model.as_deref(),
+            &spawner,
+            &|done, total| emit_progress(&app, &request_id, done, total),
+        )
+    })
+    .await
+    .map_err(|e| format!("Your rules could not be sorted: {e}"))
 }
 
 /// On the first open of a workspace's quality tab: write its starting rules once (R5).

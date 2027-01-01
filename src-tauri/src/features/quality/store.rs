@@ -7,6 +7,7 @@
 //! change is applied to a copy and saved before it is kept, so a failed save leaves nothing
 //! half-done.
 
+use super::areas::{area_of, Area};
 use super::rules::{self, Rule, RuleInput, MAX_RULES_PER_LEVEL};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -16,6 +17,23 @@ const FILE_NAME: &str = "quality-rules.json";
 
 /// Most stack rules added to one workspace in one go.
 pub const MAX_STACK_RULES: usize = 20;
+
+/// Which of the two layers a rule is saved in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    Global,
+    Workspace,
+}
+
+/// The area decided for one saved rule, with the wording and check it was decided from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AreaChoice {
+    pub level: Level,
+    pub id: String,
+    pub text: String,
+    pub check: String,
+    pub area: Area,
+}
 
 #[derive(Debug, Clone, Default, PartialEq)]
 struct WorkspaceData {
@@ -57,7 +75,11 @@ fn read_rules(value: Option<&Value>, skipped: &mut usize) -> Vec<Rule> {
     let mut out: Vec<Rule> = Vec::new();
     for item in items {
         match RuleInput::from_json(item).validate() {
-            Ok(rule) if !out.iter().any(|known| same(&known.id, &rule.id)) => out.push(rule),
+            Ok(mut rule) if !out.iter().any(|known| same(&known.id, &rule.id)) => {
+                // A replacement of a shipped rule saved without an area keeps the shipped one (A4).
+                rule.area = rule.area.or_else(|| area_of(&rule.id));
+                out.push(rule);
+            }
             _ => *skipped += 1,
         }
     }
@@ -198,7 +220,7 @@ impl RuleStore {
         original: Option<&str>,
         input: &RuleInput,
     ) -> Result<Rule, String> {
-        let rule = input.validate()?;
+        let rule = input.validate_typed()?;
         if let Some(original) = original {
             self.guard_shipped_id(original)?;
         }
@@ -258,7 +280,7 @@ impl RuleStore {
         original: Option<&str>,
         input: &RuleInput,
     ) -> Result<Rule, String> {
-        let rule = input.validate()?;
+        let rule = input.validate_typed()?;
         self.commit(|data| {
             let entry = data.workspaces.entry(workspace_id.to_string()).or_default();
             put(&mut entry.rules, original, &rule)
@@ -354,6 +376,36 @@ impl RuleStore {
             Ok(())
         })?;
         Ok(count)
+    }
+
+    /// Give sorted rules their area, in one save (R8). Only the area is set, and only where the
+    /// rule at that level still has none and still reads as it did when it was asked about, so a
+    /// choice or an edit made meanwhile is never overwritten. Returns how many rules changed.
+    pub fn apply_areas(
+        &mut self,
+        workspace_id: &str,
+        choices: &[AreaChoice],
+    ) -> Result<usize, String> {
+        self.commit(|data| {
+            let mut changed = 0;
+            for choice in choices {
+                let list = match choice.level {
+                    Level::Global => Some(&mut data.global_rules),
+                    Level::Workspace => data.workspaces.get_mut(workspace_id).map(|w| &mut w.rules),
+                };
+                let found = list.into_iter().flatten().find(|rule| {
+                    rule.area.is_none()
+                        && same(&rule.id, &choice.id)
+                        && rule.text == choice.text
+                        && rule.check == choice.check
+                });
+                if let Some(rule) = found {
+                    rule.area = Some(choice.area);
+                    changed += 1;
+                }
+            }
+            Ok(changed)
+        })
     }
 
     /// Forget the rules of workspaces that no longer exist (R3). Returns whether anything changed.

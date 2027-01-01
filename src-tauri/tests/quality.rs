@@ -13,6 +13,7 @@ use tempfile::{tempdir, TempDir};
 use tinkerdeck_lib::features::hakiri::generate::generate_with_selection_spawner;
 use tinkerdeck_lib::features::hakiri::session;
 use tinkerdeck_lib::features::hakiri::sidecar::Spawner;
+use tinkerdeck_lib::features::quality::areas::Area;
 use tinkerdeck_lib::features::quality::commands::{
     admit_check, availability, check_and_record, delete_rule, rules_view, save_rule,
     set_default_enabled,
@@ -24,9 +25,10 @@ use tinkerdeck_lib::features::quality::report::{build, Verdict, MAX_FINDINGS};
 use tinkerdeck_lib::features::quality::rules::{
     defaults, effective, Rule, RuleInput, Severity, MAX_RULES_PER_LEVEL,
 };
+use tinkerdeck_lib::features::quality::sorting;
 use tinkerdeck_lib::features::quality::stack;
 use tinkerdeck_lib::features::quality::starter::{describe_stack, generate, needed, parse_starter};
-use tinkerdeck_lib::features::quality::store::RuleStore;
+use tinkerdeck_lib::features::quality::store::{AreaChoice, Level, RuleStore};
 use tinkerdeck_lib::features::quality::{
     run_check, run_check_recorded, run_check_with_progress, CheckArgs, CheckResult,
 };
@@ -72,6 +74,7 @@ fn input(id: &str, text: &str, severity: &str, check: &str) -> RuleInput {
         text: Some(text.into()),
         severity: Some(severity.into()),
         check: Some(check.into()),
+        area: Some("health".into()),
     }
 }
 
@@ -1145,7 +1148,7 @@ fn parsed(rows: &[(&str, &str, u32, &str)]) -> Vec<Finding> {
 #[test]
 fn r7_the_app_computes_the_verdict_from_the_findings() {
     for (severities, expected) in [
-        (&[][..], Verdict::Clean),
+        (&[][..], Verdict::Good),
         (&["low"][..], Verdict::NeedsAttention),
         (&["medium", "low"][..], Verdict::NeedsAttention),
         (&["low", "high"][..], Verdict::Blocking),
@@ -1255,7 +1258,7 @@ fn r7_only_a_finished_check_has_a_verdict() {
     let (failed, _) = run("Verdict: Clean", "q-no-verdict");
     assert_eq!((failed.status.as_str(), failed.verdict), ("failed", None));
     let (done, asked) = run(r#"{"findings":[]}"#, "q-verdict-clean");
-    assert_eq!(done.verdict, Some(Verdict::Clean));
+    assert_eq!(done.verdict, Some(Verdict::Good));
     assert!(done.file_counts.is_empty());
     assert!(asked.contains("optional suggested fix"), "{asked}");
 }
@@ -1543,6 +1546,7 @@ fn make_rule(id: &str, text: &str) -> Rule {
         text: text.into(),
         severity: Severity::Medium,
         check: "A changed line breaks it.".into(),
+        area: None,
     }
 }
 
@@ -2789,6 +2793,7 @@ fn a5_characterization_a_finished_check_result_keeps_its_shape() {
                 "severity": "high",
                 "reason": "Joins user text.",
                 "fix": null,
+                "area": "security",
             }],
             "counts": { "high": 1, "medium": 0, "low": 0 },
             "verdict": "blocking",
@@ -2800,9 +2805,47 @@ fn a5_characterization_a_finished_check_result_keeps_its_shape() {
             "baseline": false,
             "notes": [],
             "partlyChecked": [],
-            "included": "Staged, unstaged and new (untracked) text files. Deleted and binary files are skipped.",
+            "byArea": {
+                "security": { "high": 1, "medium": 0, "low": 0 },
+                "health": { "high": 0, "medium": 0, "low": 0 },
+                "efficiency": { "high": 0, "medium": 0, "low": 0 },
+                "unsorted": { "high": 0, "medium": 0, "low": 0 },
+            },
+            "rulesByArea": { "security": 2, "health": 3, "efficiency": 3, "unsorted": 0 },
+            "included":"Staged, unstaged and new (untracked) text files. Deleted and binary files are skipped.",
         })
     );
+}
+
+#[test]
+fn r5_a3_a_finished_check_carries_the_same_area_numbers_as_its_saved_entry() {
+    let repo = repo_with("a.rs");
+    write(repo.path(), "a.rs", "one\ntwo\n");
+    let stub = Stub::answering(
+        r#"{"findings":[{"rule":"no-injection","file":"a.rs","line":2,"severity":"high","reason":"Joins user text."}]}"#,
+    );
+    let config = tempdir().expect("config dir");
+    let result = check_and_record(
+        &CheckArgs {
+            root: repo.path(),
+            mode: &Mode::Uncommitted,
+            rules: &defaults(),
+            request_id: "a3-same-numbers",
+            accept_secrets: false,
+            tool: None,
+            model: None,
+            spawner: &stub.spawner(),
+        },
+        config.path(),
+        "w",
+        || vec!["w".to_string()],
+        &|_, _| {},
+    );
+    let saved = history::page(config.path(), &["w".to_string()], "w", 1).expect("history");
+    let entry = &saved.entries[0];
+    assert_eq!(result.by_area.security.high, 1);
+    assert_eq!(result.by_area, entry.summary.by_area);
+    assert_eq!(result.rules_by_area, entry.rules_by_area);
 }
 
 // --------------------------------------------------------- R1-R3 what the history is told
@@ -2901,6 +2944,7 @@ fn r2_counts_per_rule_are_taken_before_the_list_is_cut() {
             severity: Severity::Low,
             reason: "Joins user text.".into(),
             fix: None,
+            area: None,
         })
         .collect();
     let report = build(findings);
@@ -3019,4 +3063,232 @@ fn r1_a_history_that_cannot_be_written_leaves_the_result_as_it_was() {
     );
     assert_eq!(result.status, "done");
     assert_eq!(result.message, None);
+}
+
+// ------------------------------------------------------------------------- R8 sorting rules
+
+const OLD_RULES: &str = r#"{"version":1,
+    "globalRules":[{"id":"old-global","text":"Global wording.","severity":"low","check":"Global check."}],
+    "workspaces":{"w1":{"starterDone":true,"stackDone":true,"rules":[
+        {"id":"old-own","text":"Own wording.","severity":"high","check":"Own check."},
+        {"id":"done-own","text":"Sorted already.","severity":"low","check":"c","area":"health"}]}}}"#;
+
+fn old_rules() -> TempDir {
+    let dir = tempdir().expect("dir");
+    fs::write(dir.path().join("quality-rules.json"), OLD_RULES).expect("rules file");
+    dir
+}
+
+fn sort_rules(dir: &Path, id: &str, stub: &Stub) -> sorting::SortResult {
+    sorting::sort(dir, "w1", id, None, None, &stub.spawner(), &|_, _| {})
+}
+
+fn saved_areas(dir: &Path) -> Vec<Option<Area>> {
+    let store = RuleStore::load(dir);
+    store
+        .global_rules()
+        .iter()
+        .chain(store.workspace_rules("w1"))
+        .map(|rule| rule.area)
+        .collect()
+}
+
+#[test]
+fn r8_rules_with_no_area_are_sorted_once_and_only_their_area_changes() {
+    let dir = old_rules();
+    let before = RuleStore::load(dir.path());
+    let stub = Stub::answering(
+        r#"{"areas":[{"n":1,"area":"security"},{"n":2,"area":"efficiency"},{"n":9,"area":"health"}]}"#,
+    );
+    assert!(sorting::needed(dir.path(), "w1"));
+    let progress = RefCell::new(Vec::new());
+
+    let result = sorting::sort(
+        dir.path(),
+        "w1",
+        "r8-once",
+        None,
+        None,
+        &stub.spawner(),
+        &|done, total| progress.borrow_mut().push((done, total)),
+    );
+
+    assert_eq!((result.status.as_str(), result.sorted), ("sorted", 2));
+    assert_eq!(*progress.borrow(), [(0, 1)]);
+    let sent = stub.asked();
+    assert!(sent.contains("old-global | Global wording. | Global check."));
+    assert!(sent.contains("old-own"));
+    assert!(
+        !sent.contains("done-own"),
+        "sorted rules are not asked about"
+    );
+    assert_eq!(
+        saved_areas(dir.path()),
+        [
+            Some(Area::Security),
+            Some(Area::Efficiency),
+            Some(Area::Health)
+        ]
+    );
+    let after = RuleStore::load(dir.path());
+    let without_area = |rules: &[Rule]| -> Vec<Rule> {
+        rules
+            .iter()
+            .map(|rule| Rule {
+                area: None,
+                ..rule.clone()
+            })
+            .collect()
+    };
+    assert_eq!(
+        without_area(after.global_rules()),
+        without_area(before.global_rules())
+    );
+    assert_eq!(
+        without_area(after.workspace_rules("w1")),
+        without_area(before.workspace_rules("w1"))
+    );
+    assert!(after.starter_done("w1") && after.stack_done("w1"));
+
+    // Nothing left: no request, and nothing shown as running.
+    assert!(!sorting::needed(dir.path(), "w1"));
+    let again = sorting::sort(
+        dir.path(),
+        "w1",
+        "r8-again",
+        None,
+        None,
+        &stub.spawner(),
+        &|_, _| panic!("no progress with nothing to sort"),
+    );
+    assert_eq!(again.status, "notNeeded");
+    assert_eq!(stub.requests(), 1);
+}
+
+#[test]
+fn r8_a_partial_answer_sorts_what_it_covers_and_the_rest_is_asked_next_time() {
+    let dir = old_rules();
+    let partial = Stub::answering(
+        r#"{"areas":[{"n":2,"area":"health"},{"n":1,"area":"speed"},{"n":0,"area":"health"}]}"#,
+    );
+    assert_eq!(sort_rules(dir.path(), "r8-part", &partial).sorted, 1);
+    assert_eq!(
+        saved_areas(dir.path()),
+        [None, Some(Area::Health), Some(Area::Health)]
+    );
+
+    let rest = Stub::answering(r#"{"areas":[{"n":1,"area":"security"}]}"#);
+    assert_eq!(sort_rules(dir.path(), "r8-rest", &rest).sorted, 1);
+    assert!(rest.asked().contains("old-global"));
+    assert!(!rest.asked().contains("old-own"));
+}
+
+#[test]
+fn r8_a_bad_or_unavailable_answer_says_why_and_changes_nothing() {
+    for (n, (stub, status)) in [
+        (Stub::answering("Here are the areas."), "failed"),
+        (Stub::answering(r#"{"areas":[]}"#), "failed"),
+        (Stub::not_ready("Signed out."), "notReady"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let dir = old_rules();
+        let result = sort_rules(dir.path(), &format!("r8-bad-{n}"), &stub);
+        assert_eq!(result.status, status);
+        assert!(result.message.is_some_and(|m| !m.is_empty()));
+        assert_eq!(
+            fs::read_to_string(dir.path().join("quality-rules.json")).expect("file"),
+            OLD_RULES
+        );
+        assert!(sorting::needed(dir.path(), "w1"), "tried again next time");
+    }
+}
+
+#[test]
+fn r8_unreadable_rules_are_not_sent_anywhere() {
+    let dir = tempdir().expect("dir");
+    fs::write(dir.path().join("quality-rules.json"), "{ not json").expect("file");
+    let stub = Stub::answering("{}");
+    assert!(!sorting::needed(dir.path(), "w1"));
+    assert_eq!(
+        sort_rules(dir.path(), "r8-broken", &stub).status,
+        "notNeeded"
+    );
+    assert_eq!(stub.requests(), 0);
+}
+
+#[test]
+fn r8_closing_the_tab_cancels_sorting_and_writes_nothing() {
+    let dir = old_rules();
+    let stub = Stub::answering(r#"{"areas":[{"n":1,"area":"health"}]}"#);
+    session::global().cancel("r8-stop");
+    assert_eq!(sort_rules(dir.path(), "r8-stop", &stub).status, "cancelled");
+    assert_eq!(saved_areas(dir.path()), [None, None, Some(Area::Health)]);
+}
+
+#[test]
+fn r8_a_choice_or_an_edit_made_while_sorting_runs_is_never_overwritten() {
+    let dir = old_rules();
+    let gate = dir.path().join("gate");
+    let stub = Stub::answering_each_after_gate(
+        &[r#"{"areas":[{"n":1,"area":"security"},{"n":2,"area":"security"}]}"#],
+        &gate,
+    );
+    let path = dir.path().to_path_buf();
+    let capture = stub.capture.clone();
+    let handle = std::thread::spawn(move || {
+        let result = sort_rules(&path, "r8-meanwhile", &stub);
+        (result, stub)
+    });
+    // Only act once Hakiri has the request, so the rules were read before these changes.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while !capture.exists() {
+        assert!(std::time::Instant::now() < deadline, "never asked");
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    let w = known(&["w1"]);
+    let mut picked = input("old-global", "Global wording.", "low", "Global check.");
+    picked.area = Some("efficiency".into());
+    save_rule(dir.path(), &w, "global", "w1", Some("old-global"), &picked).expect("picked");
+    let reworded = input("old-own", "Own wording, changed.", "high", "Own check.");
+    save_rule(
+        dir.path(),
+        &w,
+        "workspace",
+        "w1",
+        Some("old-own"),
+        &reworded,
+    )
+    .expect("reworded");
+    fs::write(&gate, "go").expect("gate");
+
+    let (result, _stub) = handle.join().expect("thread");
+    assert_eq!((result.status.as_str(), result.sorted), ("sorted", 0));
+    assert_eq!(
+        saved_areas(dir.path()),
+        [
+            Some(Area::Efficiency),
+            Some(Area::Health),
+            Some(Area::Health)
+        ]
+    );
+}
+
+#[test]
+fn r8_sorting_changes_only_rules_that_still_read_as_they_were_asked_about() {
+    let dir = old_rules();
+    let choice = |id: &str, text: &str| AreaChoice {
+        level: Level::Workspace,
+        id: id.into(),
+        text: text.into(),
+        check: "Own check.".into(),
+        area: Area::Security,
+    };
+    let mut store = RuleStore::load(dir.path());
+    let changed = store
+        .apply_areas("w1", &[choice("old-own", "Older wording.")])
+        .expect("saved");
+    assert_eq!(changed, 0);
+    assert_eq!(saved_areas(dir.path()), [None, None, Some(Area::Health)]);
 }

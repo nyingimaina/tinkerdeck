@@ -25,7 +25,9 @@ describe("chart library", () => {
 
   it("A2: only the lazily loaded report reaches recharts, so startup never loads it", () => {
     expect(staticImporters("recharts")).toEqual(["FileChart", "SeverityBar", "TrendChart"]);
-    expect(staticImporters("\\./(FileChart|SeverityBar)")).toEqual(["QualityReport"]);
+    expect(staticImporters("\\./(FileChart|SeverityBar)")).toEqual(["AreaCards", "QualityReport"]);
+    // The area cards draw a chart too, so they are held to the same rule.
+    expect(staticImporters("\\./AreaCards").filter((file) => file !== "QualityReport")).toEqual([]);
     expect(staticImporters("\\./TrendChart")).toEqual([]);
     expect(staticImporters("[^\"]*/QualityReport")).toEqual([]);
   });

@@ -8,6 +8,8 @@ const { quality } = vi.hoisted(() => ({
     starterRules: vi.fn(async () => ({ status: "notNeeded", message: null, rules: [], saved: false })),
     rules: vi.fn(async () => ({ notice: null, defaults: [], global: [], workspace: [], starterDone: true })),
     runCheck: vi.fn(),
+    // Added with rule areas (R8); nothing to sort leaves the view as it was.
+    sortRules: vi.fn(async () => ({ status: "notNeeded", message: null, sorted: 0 })),
     // Added with saved history (R1); an empty one leaves the view as it was.
     historyPage: vi.fn(async () => ({ entries: [], page: 1, pages: 1, total: 0 })),
   },

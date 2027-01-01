@@ -8,16 +8,19 @@ import styles from "./Quality.module.css";
 
 interface Props {
   counts: SeverityCounts;
-  onSelect: (severity: Severity) => void;
+  /** Tells one bar's buttons from another's, e.g. "Security". */
+  label?: string;
+  /** Without it the bar only shows: no buttons, so the counts must be written beside it. */
+  onSelect?: (severity: Severity) => void;
 }
 
 const HEIGHT = 44;
 
 /**
- * One stacked High/Medium/Low bar (R6). The buttons under it carry the counts as text and are the
+ * One stacked High/Medium/Low bar (R5, R6). The buttons under it carry the counts as text and are the
  * keyboard way to what a segment click opens, so the drawing itself is hidden from screen readers.
  */
-export const SeverityBar = memo(function SeverityBar({ counts, onSelect }: Props) {
+export const SeverityBar = memo(function SeverityBar({ counts, label, onSelect }: Props) {
   const data = useMemo(() => [{ name: "Findings", ...counts }], [counts]);
   const animate = !prefersReducedMotion();
   return (
@@ -34,8 +37,8 @@ export const SeverityBar = memo(function SeverityBar({ counts, onSelect }: Props
                 dataKey={s.value}
                 stackId="severity"
                 fill={s.color}
-                cursor="pointer"
-                onClick={() => onSelect(s.value)}
+                cursor={onSelect && "pointer"}
+                onClick={onSelect && (() => onSelect(s.value))}
                 isAnimationActive={animate}
                 animationDuration={ANIMATION_MS}
               />
@@ -43,20 +46,23 @@ export const SeverityBar = memo(function SeverityBar({ counts, onSelect }: Props
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <div className={styles.actions}>
-        {SEVERITIES.map((s) => (
-          <ZestButton
-            key={s.value}
-            type="button"
-            disabled={counts[s.value] === 0}
-            zest={{ buttonStyle: "outline", ...PLAIN_CLICK }}
-            onClick={() => onSelect(s.value)}
-          >
-            <span className={styles.dot} style={{ background: s.color }} aria-hidden="true" />
-            {s.label} {counts[s.value]}
-          </ZestButton>
-        ))}
-      </div>
+      {onSelect && (
+        <div className={styles.actions}>
+          {SEVERITIES.map((s) => (
+            <ZestButton
+              key={s.value}
+              type="button"
+              disabled={counts[s.value] === 0}
+              aria-label={label && `${label} ${s.label} ${counts[s.value]}`}
+              zest={{ buttonStyle: "outline", ...PLAIN_CLICK }}
+              onClick={() => onSelect(s.value)}
+            >
+              <span className={styles.dot} style={{ background: s.color }} aria-hidden="true" />
+              {s.label} {counts[s.value]}
+            </ZestButton>
+          ))}
+        </div>
+      )}
     </div>
   );
 });

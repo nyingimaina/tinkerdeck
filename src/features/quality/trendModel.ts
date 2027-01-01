@@ -1,17 +1,11 @@
 // What the trend graphs show: which points, their values and their words (R3, A3, A6). No React.
-import type { SeverityCounts, TrendPoint } from "../../api/quality";
+import type { Area, SeverityCounts, TrendPoint } from "../../api/quality";
 import { severityText } from "./reportModel";
+
+export { AREAS } from "./chartStyle";
 
 /** Checks drawn at once (A6). */
 export const WINDOW = 50;
-
-export type Area = "security" | "health" | "efficiency";
-
-export const AREAS: { value: Area; label: string }[] = [
-  { value: "security", label: "Security" },
-  { value: "health", label: "Health" },
-  { value: "efficiency", label: "Efficiency" },
-];
 
 /** The checks drawn when `back` windows before the newest are wanted, oldest first. */
 export function windowOf(points: TrendPoint[], back: number) {
@@ -52,7 +46,7 @@ export function chartRows(points: TrendPoint[], area: Area): ChartRow[] {
   });
 }
 
-export const areaText = (counts: SeverityCounts | null): string => (counts ? severityText(counts) : "No rules");
+export const areaText = (counts: SeverityCounts | null): string => (counts ? severityText(counts) : "Not measured");
 
 /** How many findings of the newest plotted check come from rules with no area (A3). */
 export function notOnGraphs(points: TrendPoint[]): number {

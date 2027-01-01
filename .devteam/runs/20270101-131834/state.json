@@ -7,34 +7,515 @@
     "referenceFolders": [],
     "grantedFolders": []
   },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "B31BDC8EEA918F2A75C754C26E6A7F9AAE6434A3D563A819004E774F8251B40E",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
   "isVerification": false,
-  "stageSeconds": {},
+  "stageSeconds": {
+    "define": 0.0098541,
+    "design": 233.0704564,
+    "build": 3324.7076033,
+    "challenge": 578.0931747
+  },
   "timeCapExtensions": {},
-  "stageClockStart": {},
+  "stageClockStart": {
+    "design": 0,
+    "build": 3203.1014221,
+    "challenge": 418.8417542,
+    "prove": 0
+  },
   "featureRequest": "This is revision 2 of 3 of a larger feature. Build only this revision.\r\n\r\nThe whole feature, as the person asked for it:\r\n# Save check results (and 4 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nThe developer does not see the outcomes of quality checks persisted: results live only in memory and are lost when the Quality tab is closed or the app restarts. They want a saved, pageable history with summary numbers and trend graphs for the security, health and efficiency of the code base, understandable to a novice. Charts and summary numbers matter more to them than the list of checked files. This is new work rather than a broken save: trend over time and saved baselines were left out of scope when the quality feature was first built.\r\n\r\n## What to build or fix\r\n\r\n### 1. Save check results (confirmed)\r\nSave the results of quality checks per workspace so they survive closing the Quality tab and restarting the app. This includes a check that is still running when the tab is closed: today its result is dropped when it ends, and it should be saved. All check types (uncommitted changes, changes since a commit, whole project) are saved and can be looked back at; only whole-project checks feed the graphs. Retention per workspace: full reports (findings, files) for the last 100 checks, summaries (date, type of check, counts) for up to 1,000. Older checks keep their summary only. There is no earlier data to import, so history starts empty.\r\n\r\nEvidence:\r\n- src/features/quality/checkRuns.ts:44 (results held only in an in-memory map)\r\n- src/features/quality/checkRuns.ts:69-79 and 135-138 (closing the tab drops the result)\r\n- src-tauri/src/features/quality/commands.rs:313-357 (quality_run_check returns the result without saving it)\r\n- src-tauri/src/features/quality/store.rs:1 and 369 (only rules are persisted, in quality-rules.json beside the app config)\r\n- .devteam/series/dad8803c.requirements.json:595 (trend over time and saved baselines were out of scope)\r\n\r\n### 2. Give every rule an area: Security, Health or Efficiency (confirmed)\r\nRules have a severity (high, medium, low) but no category, so results cannot be split today. Add an area to each rule: Security, Health or Efficiency. Efficiency means performance problems in the developer\u0027s code, not how long a check takes. Built-in rules come already sorted, and the user picks the area for their own rules. The six built-in rules are no-hardcoded-secrets, no-swallowed-errors, no-injection, no-debug-leftovers, no-unbounded-work and no-unreleased-resources. A suggested reading, not agreed rule by rule: no-hardcoded-secrets and no-injection are Security; no-unbounded-work (and possibly no-unreleased-resources) is Efficiency; the rest are Health.\r\n\r\nEvidence:\r\n- src-tauri/src/features/quality/rules.rs:36-44 (Rule has id, text, severity, check; no category)\r\n- src-tauri/src/features/quality/rules.rs:133-181 (the six built-in rules)\r\n- src/api/quality.ts:7-12 and 32-42\r\n- Developer: \u0027health and efficiency and security of the code base\u0027\r\n\r\n### 3. Overview with three rating cards (confirmed)\r\nAn overview with three cards: Security, Health and Efficiency, written so a novice understands them. Each card shows a plain rating, counts by severity, the change since the last whole-project check (for example \u00273 fewer\u0027), how many rules it was checked against, and how old that check is. The developer chose the rating words Good, Needs attention, Blocking. Blocking: at least one high-severity finding. Needs attention: only medium or low findings. Good: no findings (\u0027Good in the part checked\u0027 if only part of the code was checked). Not measured: there are no rules for that area, or there is no whole-project check yet. A zero count with no rules must never read as secure or efficient. The app already judges a whole check this way except that it says \u0027Clean\u0027; rename Clean to Good everywhere so the screens agree. Charts and summary numbers come first; the list of files is secondary.\r\n\r\nEvidence:\r\n- src-tauri/src/features/quality/report.rs:56-64 (existing verdict logic)\r\n- src/features/quality/reportModel.ts:13-22 (\u0027Clean\u0027 and \u0027Clean in the part checked\u0027 wording)\r\n- Developer: \u0027Plain words: Good, Needs attention, Blocking\u0027\r\n- Developer: \u0027of more importance is the graphical charts and summary numbers that communicate to a novice the health and efficiency and security of the code base\u0027\r\n\r\n### 4. Trend graphs from whole-project checks (confirmed)\r\nOne trend graph each for Security, Health and Efficiency, plotting whole-project checks only, because checks of smaller amounts of code are not comparable. Partly checked (truncated) whole-project runs are plotted, visibly marked, with what was missed stated: one file too big to send whole marks the entire check as partly checked, so leaving them all out could leave the graphs empty. Runs that were stopped or had a batch fail are left off. Mark the points where rules were added or removed, since that changes counts without the code changing. The recharts library is already a dependency.\r\n\r\nEvidence:\r\n- Developer: \u0027Whole-project checks only\u0027\r\n- src/api/quality.ts:69-72 and 86 (partly checked state and check scopes)\r\n- src/features/quality/checkRuns.ts:10-14\r\n- src-tauri/src/features/quality/mod.rs:370 and 406, src-tauri/src/features/quality/baseline.rs:105-115, src-tauri/src/features/hakiri/diff.rs:23 (how a check becomes truncated)\r\n- package.json:44, src/features/quality/FileChart.tsx, src/features/quality/SeverityBar.tsx (recharts already in use)\r\n\r\n### 5. Paged history of check reports (confirmed)\r\nA history of past checks for the workspace, newest first, shown a page at a time. Opening one shows its report, with summary numbers and charts first and the files and findings below them. Checks older than the last 100 have only their summary, so the screen must handle opening or listing those without a full report.\r\n\r\nEvidence:\r\n- Developer: \u0027I would also want to page through reports of checks. Also while listing of checked files is ok, of more importance is the graphical charts and summary numbers\u0027\r\n- src/features/quality/checkRuns.ts:44 (no history exists today)\r\n\r\n## Not part of this\r\n- Scheduled or automatic checks. Graphs gain points only when the user runs a whole-project check.\r\n- Rebuilding results of checks run before this feature; they were never saved.\r\n- Measuring or reducing run-to-run variation in the AI model\u0027s findings.\r\n- Measuring how long a check takes (the \u0027speed\u0027 the developer mentioned was taken to mean efficiency of the code).\r\n\r\n## Not settled yet (do not treat as fact)\r\n- Where and in what format history is stored was not discussed. Rules are currently kept in quality-rules.json beside the app config.\r\n- Which area each built-in rule belongs to was not agreed rule by rule; no-unreleased-resources could be Health or Efficiency.\r\n- What area existing custom rules get (saved without one), and whether the area is required for new or AI-generated rules, was not discussed.\r\n- Whether editing a rule\u0027s severity, area or wording should be marked on the graphs, in addition to adding or removing rules, was not discussed.\r\n- How often real projects produce partly checked runs was not measured.\r\n- Findings come from an AI model\u0027s answer (src-tauri/src/features/quality/mod.rs:330-341), so two runs on the same code may differ and add noise to trends. This is a guess that has not been measured.\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: The outcomes of a workspace\u0027s quality checks are saved, and the developer can see them in the app later, including after closing the Quality tab or restarting the app.\r\n  - Done when: After a check finishes, closing the workspace\u0027s Quality tab and opening it again shows that check\u0027s outcome\r\n  - Done when: After a check finishes, restarting the app and opening the workspace\u0027s Quality tab shows that check\u0027s outcome\r\n- **R2**: The app keeps a history of quality check outcomes that is large enough to draw trend graphs of security, health and efficiency.\r\n  - Done when: After several checks of a workspace have finished and the app has been restarted, the outcomes of the earlier checks, not only the latest, are still available to the trend graphs\r\n- **R3**: The developer can see trend graphs of security, health and efficiency drawn from the saved history of whole-project quality checks only.\r\n  - Done when: With several saved whole-project checks, the app shows how security, health and efficiency have changed from one check to the next\r\n  - Done when: A check of only uncommitted changes, or of changes since a commit, adds nothing to the trend graphs\r\n- **R4**: The developer can page through the reports of past quality checks.\r\n  - Done when: With more past checks than fit on one page, the developer can move from one page to another and see the reports of earlier checks\r\n- **R5**: Quality results are presented mainly as graphical charts and summary numbers that tell a novice how secure, healthy and efficient the code base is; the list of checked files may still be shown but is of lesser importance.\r\n  - Done when: The developer sees charts and summary numbers for security, health and efficiency\r\n  - Done when: The charts and summary numbers are given more prominence than the list of checked files\r\n- **R6**: The ratings that tell the developer how secure, healthy and efficient the code base is use the plain words Good, Needs attention and Blocking.\r\n  - Done when: An area with at least one high-severity finding is rated Blocking\r\n  - Done when: An area whose findings are only medium or low severity is rated Needs attention\r\n  - Done when: An area that was checked and has no findings is rated Good\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiVGhlIG91dGNvbWVzIG9mIHF1YWxpdHkgY2hlY2tzIGFyZSBrZXB0IGFzIGEgaGlzdG9yeSwgc28gdGhlIGRldmVsb3BlciBjYW4gc2VlIHRoZW0gbGF0ZXIgaW4gdGhlIGFwcCwgcGFnZSB0aHJvdWdoIHRoZSByZXBvcnRzIG9mIHBhc3QgY2hlY2tzLCBhbmQgZm9sbG93IHRyZW5kIGdyYXBocyBvZiBzZWN1cml0eSwgaGVhbHRoIGFuZCBlZmZpY2llbmN5IGRyYXduIGZyb20gd2hvbGUtcHJvamVjdCBjaGVja3Mgb25seS4gQ2hhcnRzIGFuZCBzdW1tYXJ5IG51bWJlcnMgdGhhdCBhIG5vdmljZSBjYW4gdW5kZXJzdGFuZCwgdGVsbGluZyB0aGVtIGhvdyBzZWN1cmUsIGhlYWx0aHkgYW5kIGVmZmljaWVudCB0aGUgY29kZSBiYXNlIGlzLCBtYXR0ZXIgbW9yZSB0aGFuIHRoZSBsaXN0IG9mIGNoZWNrZWQgZmlsZXMsIGFuZCByYXRpbmdzIGFyZSBnaXZlbiBpbiB0aGUgcGxhaW4gd29yZHMgR29vZCwgTmVlZHMgYXR0ZW50aW9uIGFuZCBCbG9ja2luZy4gVG9kYXkgcmVzdWx0cyBhcmUgaGVsZCBvbmx5IGluIG1lbW9yeSBhbmQgYXJlIGxvc3Qgd2hlbiB0aGUgUXVhbGl0eSB0YWIgaXMgY2xvc2VkIG9yIHRoZSBhcHAgaXMgcmVzdGFydGVkOyBvbmx5IHRoZSBydWxlcyBhcmUgc2F2ZWQuIFRoZSBleGFjdCBzaXplIG9mIHRoZSBoaXN0b3J5LCB3aGF0IGVhY2ggc2F2ZWQgcmVjb3JkIGhvbGRzLCBob3cgb3V0Y29tZXMgYXJlIHNwbGl0IGludG8gc2VjdXJpdHksIGhlYWx0aCBhbmQgZWZmaWNpZW5jeSwgYW5kIHdoaWNoIHN1bW1hcnkgbnVtYmVycyBhbmQgY2hhcnRzIGEgbm92aWNlIHNlZXMgZmlyc3QgaGF2ZSBub3QgYmVlbiBhZ3JlZWQuIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6IlRoZSBvdXRjb21lcyBvZiBhIHdvcmtzcGFjZVx1MDAyN3MgcXVhbGl0eSBjaGVja3MgYXJlIHNhdmVkLCBhbmQgdGhlIGRldmVsb3BlciBjYW4gc2VlIHRoZW0gaW4gdGhlIGFwcCBsYXRlciwgaW5jbHVkaW5nIGFmdGVyIGNsb3NpbmcgdGhlIFF1YWxpdHkgdGFiIG9yIHJlc3RhcnRpbmcgdGhlIGFwcC4iLCJhY2NlcHRhbmNlIjpbIkFmdGVyIGEgY2hlY2sgZmluaXNoZXMsIGNsb3NpbmcgdGhlIHdvcmtzcGFjZVx1MDAyN3MgUXVhbGl0eSB0YWIgYW5kIG9wZW5pbmcgaXQgYWdhaW4gc2hvd3MgdGhhdCBjaGVja1x1MDAyN3Mgb3V0Y29tZSIsIkFmdGVyIGEgY2hlY2sgZmluaXNoZXMsIHJlc3RhcnRpbmcgdGhlIGFwcCBhbmQgb3BlbmluZyB0aGUgd29ya3NwYWNlXHUwMDI3cyBRdWFsaXR5IHRhYiBzaG93cyB0aGF0IGNoZWNrXHUwMDI3cyBvdXRjb21lIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgZXhwZWN0cyB0byBzZWUgdGhlIG91dGNvbWVzIG9mIGNoZWNrcyB0aGF0IHdlcmUgcnVuLCBidXQgbm90aGluZyBzYXZlcyB0aGVtIHRvZGF5LCBzbyB0aGVyZSBpcyBub3RoaW5nIHRvIHNob3cgbGF0ZXIuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiVGhlIG91dGNvbWUgb2YgYSBjaGVjayB0aGF0IGlzIHN0aWxsIHJ1bm5pbmcgd2hlbiB0aGUgUXVhbGl0eSB0YWIgaXMgY2xvc2VkIGlzIHN0aWxsIHNhdmVkIHdoZW4gdGhlIGNoZWNrIGZpbmlzaGVzLCBhbmQgc2hvd3Mgd2hlbiB0aGUgdGFiIGlzIG9wZW5lZCBhZ2FpbiJdLCJwaXRmYWxscyI6WyJUaGUgc2F2ZWQgcXVhbGl0eSBydWxlcyBtdXN0IHN0YXkgYXMgdGhleSBhcmUgd2hlbiBvdXRjb21lcyBhcmUgc2F2ZWQiXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSMiIsInRleHQiOiJUaGUgYXBwIGtlZXBzIGEgaGlzdG9yeSBvZiBxdWFsaXR5IGNoZWNrIG91dGNvbWVzIHRoYXQgaXMgbGFyZ2UgZW5vdWdoIHRvIGRyYXcgdHJlbmQgZ3JhcGhzIG9mIHNlY3VyaXR5LCBoZWFsdGggYW5kIGVmZmljaWVuY3kuIiwiYWNjZXB0YW5jZSI6WyJBZnRlciBzZXZlcmFsIGNoZWNrcyBvZiBhIHdvcmtzcGFjZSBoYXZlIGZpbmlzaGVkIGFuZCB0aGUgYXBwIGhhcyBiZWVuIHJlc3RhcnRlZCwgdGhlIG91dGNvbWVzIG9mIHRoZSBlYXJsaWVyIGNoZWNrcywgbm90IG9ubHkgdGhlIGxhdGVzdCwgYXJlIHN0aWxsIGF2YWlsYWJsZSB0byB0aGUgdHJlbmQgZ3JhcGhzIl0sInJhdGlvbmFsZSI6IlRyZW5kcyBjYW4gb25seSBiZSBkcmF3biBpZiB0aGUgb3V0Y29tZXMgb2YgZWFybGllciBjaGVja3MgYXJlIHN0aWxsIHRoZXJlLCBub3QganVzdCB0aGUgbGF0ZXN0IG9uZS4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJBIG5ld2x5IGZpbmlzaGVkIGNoZWNrIGFkZHMgdG8gdGhlIGhpc3RvcnkgYW5kIGRvZXMgbm90IHJlcGxhY2UgdGhlIG91dGNvbWUgb2YgdGhlIGNoZWNrIGJlZm9yZSBpdCJdLCJwaXRmYWxscyI6W10sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjMiLCJ0ZXh0IjoiVGhlIGRldmVsb3BlciBjYW4gc2VlIHRyZW5kIGdyYXBocyBvZiBzZWN1cml0eSwgaGVhbHRoIGFuZCBlZmZpY2llbmN5IGRyYXduIGZyb20gdGhlIHNhdmVkIGhpc3Rvcnkgb2Ygd2hvbGUtcHJvamVjdCBxdWFsaXR5IGNoZWNrcyBvbmx5LiIsImFjY2VwdGFuY2UiOlsiV2l0aCBzZXZlcmFsIHNhdmVkIHdob2xlLXByb2plY3QgY2hlY2tzLCB0aGUgYXBwIHNob3dzIGhvdyBzZWN1cml0eSwgaGVhbHRoIGFuZCBlZmZpY2llbmN5IGhhdmUgY2hhbmdlZCBmcm9tIG9uZSBjaGVjayB0byB0aGUgbmV4dCIsIkEgY2hlY2sgb2Ygb25seSB1bmNvbW1pdHRlZCBjaGFuZ2VzLCBvciBvZiBjaGFuZ2VzIHNpbmNlIGEgY29tbWl0LCBhZGRzIG5vdGhpbmcgdG8gdGhlIHRyZW5kIGdyYXBocyJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHdhbnRzIHRvIHNlZSBob3cgc2VjdXJpdHksIGhlYWx0aCBhbmQgZWZmaWNpZW5jeSBjaGFuZ2Ugb3ZlciB0aW1lLCB1c2luZyBvbmx5IGNoZWNrcyBvZiB0aGUgd2hvbGUgcHJvamVjdC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJUaGUgZ3JhcGhzIHN0aWxsIGluY2x1ZGUgd2hvbGUtcHJvamVjdCBjaGVja3MgbWFkZSBiZWZvcmUgdGhlIGFwcCB3YXMgbGFzdCByZXN0YXJ0ZWQiXSwicGl0ZmFsbHMiOltdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI0IiwidGV4dCI6IlRoZSBkZXZlbG9wZXIgY2FuIHBhZ2UgdGhyb3VnaCB0aGUgcmVwb3J0cyBvZiBwYXN0IHF1YWxpdHkgY2hlY2tzLiIsImFjY2VwdGFuY2UiOlsiV2l0aCBtb3JlIHBhc3QgY2hlY2tzIHRoYW4gZml0IG9uIG9uZSBwYWdlLCB0aGUgZGV2ZWxvcGVyIGNhbiBtb3ZlIGZyb20gb25lIHBhZ2UgdG8gYW5vdGhlciBhbmQgc2VlIHRoZSByZXBvcnRzIG9mIGVhcmxpZXIgY2hlY2tzIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgd2FudHMgdG8gZ28gYmFjayBvdmVyIGVhcmxpZXIgY2hlY2tzLCBub3Qgb25seSBzZWUgdGhlIGxhdGVzdCBvbmUuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiUmVwb3J0cyBvZiBjaGVja3MgbWFkZSBiZWZvcmUgdGhlIGFwcCB3YXMgbGFzdCByZXN0YXJ0ZWQgY2FuIHN0aWxsIGJlIHBhZ2VkIHRvIl0sInBpdGZhbGxzIjpbXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNSIsInRleHQiOiJRdWFsaXR5IHJlc3VsdHMgYXJlIHByZXNlbnRlZCBtYWlubHkgYXMgZ3JhcGhpY2FsIGNoYXJ0cyBhbmQgc3VtbWFyeSBudW1iZXJzIHRoYXQgdGVsbCBhIG5vdmljZSBob3cgc2VjdXJlLCBoZWFsdGh5IGFuZCBlZmZpY2llbnQgdGhlIGNvZGUgYmFzZSBpczsgdGhlIGxpc3Qgb2YgY2hlY2tlZCBmaWxlcyBtYXkgc3RpbGwgYmUgc2hvd24gYnV0IGlzIG9mIGxlc3NlciBpbXBvcnRhbmNlLiIsImFjY2VwdGFuY2UiOlsiVGhlIGRldmVsb3BlciBzZWVzIGNoYXJ0cyBhbmQgc3VtbWFyeSBudW1iZXJzIGZvciBzZWN1cml0eSwgaGVhbHRoIGFuZCBlZmZpY2llbmN5IiwiVGhlIGNoYXJ0cyBhbmQgc3VtbWFyeSBudW1iZXJzIGFyZSBnaXZlbiBtb3JlIHByb21pbmVuY2UgdGhhbiB0aGUgbGlzdCBvZiBjaGVja2VkIGZpbGVzIl0sInJhdGlvbmFsZSI6IkEgbm92aWNlIG5lZWRzIHRvIGdyYXNwIHRoZSBzdGF0ZSBvZiB0aGUgY29kZSBiYXNlIHdpdGhvdXQgd29ya2luZyBpdCBvdXQgZnJvbSBhIGxpc3Qgb2YgZmlsZXMuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSByZXBvcnQgdGhhdCBjb3ZlcnMgYSBsYXJnZSBudW1iZXIgb2YgZmlsZXMgc3RpbGwgc2hvd3MgaXRzIGNoYXJ0cyBhbmQgc3VtbWFyeSBudW1iZXJzIGFoZWFkIG9mIHRoZSBmaWxlIGxpc3QiXSwicGl0ZmFsbHMiOltdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI2IiwidGV4dCI6IlRoZSByYXRpbmdzIHRoYXQgdGVsbCB0aGUgZGV2ZWxvcGVyIGhvdyBzZWN1cmUsIGhlYWx0aHkgYW5kIGVmZmljaWVudCB0aGUgY29kZSBiYXNlIGlzIHVzZSB0aGUgcGxhaW4gd29yZHMgR29vZCwgTmVlZHMgYXR0ZW50aW9uIGFuZCBCbG9ja2luZy4iLCJhY2NlcHRhbmNlIjpbIkFuIGFyZWEgd2l0aCBhdCBsZWFzdCBvbmUgaGlnaC1zZXZlcml0eSBmaW5kaW5nIGlzIHJhdGVkIEJsb2NraW5nIiwiQW4gYXJlYSB3aG9zZSBmaW5kaW5ncyBhcmUgb25seSBtZWRpdW0gb3IgbG93IHNldmVyaXR5IGlzIHJhdGVkIE5lZWRzIGF0dGVudGlvbiIsIkFuIGFyZWEgdGhhdCB3YXMgY2hlY2tlZCBhbmQgaGFzIG5vIGZpbmRpbmdzIGlzIHJhdGVkIEdvb2QiXSwicmF0aW9uYWxlIjoiQSBub3ZpY2UgbmVlZHMgdG8gdW5kZXJzdGFuZCBhIHJhdGluZyBhdCBhIGdsYW5jZSwgYW5kIHRoZSBkZXZlbG9wZXIgY2hvc2UgdGhlc2Ugd29yZHMuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQW4gYXJlYSB3aXRoIG9uZSBoaWdoLXNldmVyaXR5IGZpbmRpbmcgYW1vbmcgbWFueSBsb3cgb25lcyBpcyByYXRlZCBCbG9ja2luZyJdLCJwaXRmYWxscyI6W10sInJ1bGVzIjpbXSwiZmFjdHMiOltdfV0sInF1ZXN0aW9ucyI6W10sImNvdmVyYWdlIjpbeyJ0b3BpYyI6InVzZXJzIiwic3RhdHVzIjoiYW5zd2VyZWQiLCJub3RlIjoiVGhlIGRldmVsb3BlciBydW5zIGNoZWNrcyBhbmQgcmVhZHMgdGhlIHJlc3VsdHM7IGNoYXJ0cyBhbmQgc3VtbWFyeSBudW1iZXJzIG11c3QgbWFrZSBzZW5zZSB0byBhIG5vdmljZS4ifSx7InRvcGljIjoiZGF0YSIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiR3JhcGhzIHVzZSB3aG9sZS1wcm9qZWN0IGNoZWNrcyBvbmx5LCBhbmQgdGhlIHJhdGluZyB3b3JkcyBhcmUgR29vZCwgTmVlZHMgYXR0ZW50aW9uLCBCbG9ja2luZy4gTm90IGFncmVlZDogd2hhdCBlYWNoIHNhdmVkIHJlY29yZCBob2xkcywgaG93IHJ1bGVzIGFyZSBzb3J0ZWQgaW50byB0aGUgdGhyZWUgYXJlYXMsIHRoZSBtZWFuaW5nIG9mIFx1MDAyN2VmZmljaWVuY3lcdTAwMjcsIHdoaWNoIHN1bW1hcnkgbnVtYmVycyBhcmUgc2hvd24sIGFuZCBob3cgcGFydGx5IGNoZWNrZWQsIHN0b3BwZWQgb3IgZmFpbGVkIHJ1bnMgYXJlIGhhbmRsZWQuIFRoZSBhc3Npc3RhbnRcdTAwMjdzIGxhdGVzdCBidWlsZCBzdW1tYXJ5IChjYXJkcyB3aXRoIGNvdW50cywgY2hhbmdlLCBydWxlIGNvdW50IGFuZCBhZ2U7IGJ1aWx0LWluIHJ1bGVzIHByZS1zb3J0ZWQgYW5kIHRoZSBkZXZlbG9wZXIgcGlja2luZyBhcmVhcyBmb3IgdGhlaXIgb3duKSBhd2FpdHMgYSByZXBseS4ifSx7InRvcGljIjoicGVybWlzc2lvbnMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6Ik5vdCBkaXNjdXNzZWQuIn0seyJ0b3BpYyI6InZhbGlkYXRpb24iLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6Ik5vdCBkaXNjdXNzZWQsIGluY2x1ZGluZyB3aGF0IGlzIHNob3duIGlmIHNhdmVkIG91dGNvbWVzIGNhbm5vdCBiZSByZWFkLiJ9LHsidG9waWMiOiJzdGF0ZXMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6Ik5vdCBhZ3JlZWQ6IG5vIHNhdmVkIG91dGNvbWUsIHRvbyBmZXcgY2hlY2tzIGZvciBhIHRyZW5kLCBhIGNhdGVnb3J5IHdpdGggbm8gcnVsZXMgb3Igbm8gd2hvbGUtcHJvamVjdCBjaGVjayB5ZXQgKHByb3Bvc2VkOiBcdTAwMjdOb3QgbWVhc3VyZWRcdTAwMjcpLCBhIGNsZWFuIGJ1dCBwYXJ0bHkgY2hlY2tlZCBydW4gKHByb3Bvc2VkOiBcdTAwMjdHb29kIGluIHRoZSBwYXJ0IGNoZWNrZWRcdTAwMjcpLCBhbiBvbGQgbGFzdCBjaGVjaywgbG9hZGluZywgb3IgYSBmYWlsZWQgc2F2ZS4ifSx7InRvcGljIjoiZHVwbGljYXRlcyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiTm90IGRpc2N1c3NlZC4ifSx7InRvcGljIjoidm9sdW1lIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJSZXBvcnRzIG11c3QgYmUgcGFnZWFibGUgYW5kIHRoZSBoaXN0b3J5IGxhcmdlIGVub3VnaCBmb3IgdHJlbmQgZ3JhcGhzLiBQYWdlIHNpemUgYW5kIG9yZGVyIGFyZSBub3QgYWdyZWVkLiBUaGUgcHJvcG9zYWwgb2YgZnVsbCByZXBvcnRzIGZvciB0aGUgbGFzdCAxMDAgY2hlY2tzIGFuZCBzdW1tYXJpZXMgZm9yIHVwIHRvIDEsMDAwIGhhcyBub3QgYmVlbiBhZ3JlZWQuIn0seyJ0b3BpYyI6ImRlbGV0aW9uIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJOb3QgZGlzY3Vzc2VkIGJ5IHRoZSBkZXZlbG9wZXI6IHdoZXRoZXIgYW5kIHdoZW4gc2F2ZWQgb3V0Y29tZXMgYXJlIHJlbW92ZWQuIn0seyJ0b3BpYyI6InByaXZhY3kiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6Ik5vdCBkaXNjdXNzZWQuIn0seyJ0b3BpYyI6InF1YWxpdHkiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IlJlc3VsdHMgbXVzdCBiZSB1bmRlcnN0YW5kYWJsZSB0byBhIG5vdmljZSAoUjUsIFI2KS4gT3RoZXIgbm9uLWZ1bmN0aW9uYWwgZXhwZWN0YXRpb25zIGhhdmUgbm90IGJlZW4gZGlzY3Vzc2VkLiJ9XSwiYXNzdW1wdGlvbnMiOlsiV2hpY2ggc2V2ZXJpdHkgbGVhZHMgdG8gd2hpY2ggcmF0aW5nIChoaWdoOiBCbG9ja2luZzsgb25seSBtZWRpdW0gb3IgbG93OiBOZWVkcyBhdHRlbnRpb247IG5vIGZpbmRpbmdzOiBHb29kKSBmb2xsb3dzIHRoZSBhc3Npc3RhbnRcdTAwMjdzIGRlc2NyaXB0aW9uIG9mIGhvdyB0aGUgYXBwIGFscmVhZHkganVkZ2VzIGEgY2hlY2s7IHRoZSBkZXZlbG9wZXIgY2hvc2UgdGhlIHdvcmRzIGFuZCBoYXMgbm90IG9iamVjdGVkIHRvIHRoaXMgbWFwcGluZy4iXSwicm9sZXMiOlsiRGV2ZWxvcGVyLCB3aG8gbWF5IGJlIGEgbm92aWNlOiBydW5zIHF1YWxpdHkgY2hlY2tzIG9uIGEgd29ya3NwYWNlLCBsb29rcyBhdCB0aGVpciByZXBvcnRzIGFuZCBmb2xsb3dzIGhvdyB0aGUgY29kZSBiYXNlIGNoYW5nZXMgb3ZlciB0aW1lIl0sIm91dE9mU2NvcGUiOltdLCJub25GdW5jdGlvbmFsIjpbXSwicmlza3MiOlsiUnVsZXMgYW5kIGZpbmRpbmdzIGhhdmUgYSBzZXZlcml0eSBidXQgbm8gY2F0ZWdvcnksIHNvIG5vdGhpbmcgdG9kYXkgY2FuIHNwbGl0IG91dGNvbWVzIGludG8gc2VjdXJpdHksIGhlYWx0aCBhbmQgZWZmaWNpZW5jeS4iLCJUaGVyZSBhcmUgb25seSBzaXggYnVpbHQtaW4gcnVsZXMsIGFuZCBvbmx5IG9uZSBvciB0d28gY29uY2VybiBlZmZpY2llbmN5LCBzbyBhIGNvdW50IG9mIHplcm8gZmluZGluZ3MsIG9yIGEgcmF0aW5nIG9mIEdvb2QsIGNvdWxkIHdyb25nbHkgcmVhZCB0byBhIG5vdmljZSBhcyBzZWN1cmUgb3IgZWZmaWNpZW50LiIsIkEgd2hvbGUtcHJvamVjdCBjaGVjayBtYXkgYmUgb25seSBwYXJ0bHkgY2hlY2tlZCwgZXZlbiBiZWNhdXNlIG9mIGEgc2luZ2xlIGZpbGUgdG9vIGJpZyB0byBzZW5kIHdob2xlLiBJdHMgbG93ZXIgY291bnRzIGNvdWxkIGxvb2sgbGlrZSBhbiBpbXByb3ZlbWVudCBvbiBhIGdyYXBoLCB3aGlsZSBsZWF2aW5nIHN1Y2ggY2hlY2tzIG9mZiBjb3VsZCBsZWF2ZSB0aGUgZ3JhcGhzIGVtcHR5LiIsIkFkZGluZyBvciByZW1vdmluZyBydWxlcyBjaGFuZ2VzIHRoZSBjb3VudHMsIGFuZCB0aGUgQUkgbWF5IGp1ZGdlIHRoZSBzYW1lIGNvZGUgZGlmZmVyZW50bHkgYmV0d2VlbiBydW5zLCBzbyBhIGdyYXBoIGNhbiBtb3ZlIHdpdGhvdXQgdGhlIGNvZGUgaGF2aW5nIGNoYW5nZWQuIiwiUmVzdWx0cyBvZiBlYXJsaWVyIGNoZWNrcyB3ZXJlIG5ldmVyIHNhdmVkLCBzbyB0aGUgaGlzdG9yeSBhbmQgZ3JhcGhzIHdpbGwgc3RhcnQgZW1wdHkuIl0sInRlbnNpb25zIjpbXSwiZ2xvc3NhcnkiOlsiUXVhbGl0eSBjaGVjazogYSBjaGVjayBydW4gb24gYSB3b3Jrc3BhY2UgYWdhaW5zdCBpdHMgcXVhbGl0eSBydWxlcywgZnJvbSB0aGUgUXVhbGl0eSB0YWIuIiwiT3V0Y29tZTogdGhlIHJlc3VsdCBvZiBhIHF1YWxpdHkgY2hlY2suIiwiUmVwb3J0OiB3aGF0IHRoZSBhcHAgc2hvd3MgYWJvdXQgb25lIHF1YWxpdHkgY2hlY2ssIGluY2x1ZGluZyBpdHMgZmluZGluZ3MgYW5kIHRoZSBmaWxlcyBjaGVja2VkLiIsIldob2xlLXByb2plY3QgY2hlY2s6IGEgcXVhbGl0eSBjaGVjayB0aGF0IGNvdmVycyB0aGUgd2hvbGUgcHJvamVjdCwgbm90IG9ubHkgdW5jb21taXR0ZWQgY2hhbmdlcyBvciBjaGFuZ2VzIHNpbmNlIGEgY29tbWl0LiIsIlRyZW5kIGdyYXBoOiBhIGdyYXBoIHNob3dpbmcgaG93IHRoZSBvdXRjb21lcyBvZiBxdWFsaXR5IGNoZWNrcyBjaGFuZ2Ugb3ZlciB0aW1lLiIsIlJhdGluZzogb25lIG9mIEdvb2QsIE5lZWRzIGF0dGVudGlvbiBvciBCbG9ja2luZywgc2F5aW5nIGluIHBsYWluIHdvcmRzIGhvdyBhbiBhcmVhIG9mIHRoZSBjb2RlIGJhc2Ugc3RhbmRzLiJdfQ==--\u003E\r\n\r\nThese parts are already built and committed on this branch (use them, do not rebuild them):\r\n- Revision 1: R1 to R4 (commit ee2cdb2)\r\n\r\nThis revision builds exactly these requirements (R5 to R8):\r\n- R5: Quality results lead with summary numbers and charts for Security, Health and Efficiency; findings and then checked files come below. A saved report shows its numbers per area and its charts first. A report whose full detail is no longer kept shows the numbers and charts and says the findings and files are no longer stored.\r\n- R6: Ratings use the words Good, Needs attention and Blocking, both for a whole check and for each area. Blocking: at least one high-severity finding. Needs attention: only medium or low findings. Good: no findings, worded \u0027Good in the part checked\u0027 if not everything was checked. Not measured (areas): the area had no rules, or there is no qualifying whole-project check. The word \u0027Clean\u0027 is replaced by \u0027Good\u0027 everywhere.\r\n- R7: Every rule has one area: Security, Health or Efficiency (performance problems in the developer\u0027s code). Built-in rules come sorted and cannot be changed: Security = no-hardcoded-secrets, no-injection; Efficiency = no-unbounded-work, no-unreleased-resources, small-server-limits; Health = no-swallowed-errors, no-debug-leftovers, no-duplicated-code. The developer must pick an area when adding a rule and can change the area of any of their own rules.\r\n- R8: Rules that already exist without an area (the developer\u0027s own, and AI-suggested ones, both global and per workspace) are sorted into areas by the AI once. The developer can change any result. Until sorting succeeds they show as \u0027No area yet\u0027.\r\n\r\nStill to come, not yours yet (do not build any of it now, and do not make it harder to add):\r\n- Revision 3: R9 to R11",
   "packId": "tauri-desktop-app",
   "status": "running",
-  "currentStage": "define",
+  "currentStage": "prove",
   "stages": {
-    "define": "pending",
-    "design": "pending",
-    "build": "pending",
-    "challenge": "pending",
-    "prove": "pending"
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
   },
   "defineRound": 1,
-  "designRound": 1,
-  "buildRound": 1,
-  "slicesDone": 0,
-  "sliceReports": [],
-  "revisionsUsed": 0,
+  "designRound": 2,
+  "buildRound": 2,
+  "sliceHash": "06CD9FAEB4DD5B8D",
+  "slicesDone": 3,
+  "sliceReports": [
+    {
+      "summary": "Slice 1 of 3 of revision 2 (core only; no requirement is finished yet). Rule and RuleInput carry an area; shipped rules have theirs; a rule the developer saves must name one; an unknown or missing area loads as none; an old replacement of a built-in rule takes the built-in\u0027s area (A4). AreaCounts and AreaRules moved to areas.rs with one tally(), which history.rs now uses with each rule\u0027s own area. Starter and stack prompts ask for an area. New sorting.rs and the quality_sort_rules command (registered in lib.rs) sort unsorted rules in one request, changing only the area, and only where the rule still has none and reads as it was asked. The R8 sorting tests are in tests/quality.rs, beside the existing Hakiri stub, to avoid copying it. Existing test fixtures were given the new field, and the history fixture \u0027my-own-rule\u0027 now says area: None. Checks: clippy with -D warnings is clean; cargo fmt applied (only this slice\u0027s files differed); full cargo test --no-fail-fast has one failure, tests/browser.rs a5_the_application_version_is_not_bumped, which expects version 4.0.5 while the manifests say 4.0.12. It is outside this design\u0027s scope and no version was changed here. Window code was not touched, so npm checks were not run. Until the window slice adds the Area field, saving a rule from the current rules form is refused by the core.",
+      "tests": [
+        {
+          "name": "r7_built_in_rules_come_sorted_into_their_areas",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_a_rule_the_developer_saves_needs_an_area_and_keeps_the_one_picked",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_rules_saved_before_areas_load_whole_and_switches_and_marks_stay",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "a4_an_old_replacement_of_a_built_in_rule_takes_its_area_which_can_still_change",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "A4",
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_ai_written_rules_arrive_with_an_area_and_a_bad_one_is_kept_as_none",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r5_r6_findings_are_counted_by_their_rules_area_and_those_with_none_in_no_area",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R5",
+            "R6"
+          ]
+        },
+        {
+          "name": "r7_changing_an_area_does_not_change_a_saved_check",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r8_sorting_is_registered_and_waits_while_a_check_runs",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_rules_with_no_area_are_sorted_once_and_only_their_area_changes",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_a_partial_answer_sorts_what_it_covers_and_the_rest_is_asked_next_time",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_a_bad_or_unavailable_answer_says_why_and_changes_nothing",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_unreadable_rules_are_not_sent_anywhere",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_closing_the_tab_cancels_sorting_and_writes_nothing",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_a_choice_or_an_edit_made_while_sorting_runs_is_never_overwritten",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_sorting_changes_only_rules_that_still_read_as_they_were_asked_about",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R8"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Slice 2 of 3: GoodVerdict, CheckResultAreas, FindingArea, HistoryAreas, QualityApiTypes, RatingWords, AreaCards and SeverityBar are built. No requirement is finished by this step. Core: the verdict is Good (\u0027clean\u0027 still reads); each finding carries its rule\u0027s area; a finished check carries byArea and rulesByArea (this was listed as already done but was missing); opening a saved report fills a missing finding area from that check\u0027s own rule set. Window: API types and sortRules, \u0027Good\u0027 wording, areaRating, area selection, the new AreaCards, and SeverityBar with an optional label and onSelect. Left for the next slice: AreaCards is not rendered by any screen yet, QualityTab does not call sortRules, and RulesEditor has no Area select. Until that select exists, adding a rule, or editing one with no area, is refused by the core because RulesEditor sends an empty area. To keep the build compiling, small edits were also made to QualityReport.tsx (\u0027clean\u0027 to \u0027good\u0027), checkRuns.ts and RulesEditor.tsx. Results: npm run lint, npm test (2633 passed), npm run build, cargo fmt --check and clippy pass. cargo test has one failure, browser.rs a5_the_application_version_is_not_bumped, which was noted earlier in this run as failing independently of this feature (the test expects 4.0.5, the manifests say 4.0.12).",
+      "tests": [
+        {
+          "name": "r5_a3_a_finished_check_carries_the_same_area_numbers_as_its_saved_entry",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R5",
+            "A3"
+          ]
+        },
+        {
+          "name": "a5_characterization_a_finished_check_result_keeps_its_shape",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R5",
+            "A2",
+            "A3"
+          ]
+        },
+        {
+          "name": "r6_a1_a2_a_check_saved_before_areas_opens_as_good_with_areas_from_its_own_rules",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R6",
+            "A1",
+            "A2"
+          ]
+        },
+        {
+          "name": "r5_r6_findings_are_counted_by_their_rules_area_and_those_with_none_in_no_area",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R5",
+            "R6"
+          ]
+        },
+        {
+          "name": "r7_changing_an_area_does_not_change_a_saved_check",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R8 calls its command with the core\u0027s argument names",
+          "file": "src/api/quality.test.ts",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R6: only a partly checked Good is worded differently",
+          "file": "src/features/quality/reportModel.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6: an area is rated by its worst finding, and never Good without rules",
+          "file": "src/features/quality/reportModel.test.ts",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R5: an area\u0027s selection lists only that area\u0027s findings of that severity",
+          "file": "src/features/quality/reportModel.test.ts",
+          "requirements": [
+            "R5",
+            "A2"
+          ]
+        },
+        {
+          "name": "R5/R6: each area is rated in words with its numbers, and one with no findings shows zeros, not a chart",
+          "file": "src/features/quality/AreaCards.test.tsx",
+          "requirements": [
+            "R5",
+            "R6"
+          ]
+        },
+        {
+          "name": "R6: a partly checked area with no findings is Good only in the part checked",
+          "file": "src/features/quality/AreaCards.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6: an area with no rules, or no check at all, is Not measured with no numbers",
+          "file": "src/features/quality/AreaCards.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R5: choosing an area\u0027s severity asks for that area\u0027s findings and their whole count",
+          "file": "src/features/quality/AreaCards.test.tsx",
+          "requirements": [
+            "R5",
+            "A2"
+          ]
+        },
+        {
+          "name": "R5: without a way to open findings the numbers are text and there are no buttons",
+          "file": "src/features/quality/AreaCards.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R6/R7: a partly checked run never shows a plain Good",
+          "file": "src/features/quality/QualityReport.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Finished revision 2 (R5-R8, A1-A4). This step added the parts still missing. Report order is now rating and totals, area cards, overall severity bar, not-checked notes, findings, per-file chart, then files. A saved report passes the numbers saved with that check to the same report. A summary-only report shows rating, area cards and bar, and says findings and files are no longer stored. Trends with no qualifying check shows the areas as Not measured, and the trend table says Not measured. The rules screen shows every rule\u0027s area (or No area yet), has a required Area select and fills in a shipped rule\u0027s area when a new rule reuses its id. The Quality tab sorts unsorted rules on open, shows it as a stoppable task, reloads the rules and says why when sorting fails. Choices made: Run check is also held, with no message, while the tab asks the core whether there is anything to sort, so it cannot be pressed before sorting or rule writing takes over (the design holds it only once progress arrives). The trend model now reuses the shared area list. Old window tests were updated for the area picker, the area charts and the new wording. Results: lint (tsc --noEmit), npm run build, cargo fmt --check and clippy pass; the Rust quality and lib wiring tests pass (128); the quality window tests pass (143). The full window suite, run before the last small trend model tidy-up, had 2650 of 2651 passing: one timing test in src/features/editor/EditorSurface.test.tsx (untouched by this work) failed once and passed when its file was run alone. Coverage was not measured here.",
+      "tests": [
+        {
+          "name": "R5: the area numbers and charts come above the findings, and the file chart below them",
+          "file": "src/features/quality/QualityReport.test.tsx",
+          "requirements": [
+            "R5"
+          ]
+        },
+        {
+          "name": "R5: choosing part of an area\u0027s chart asks for that area\u0027s findings",
+          "file": "src/features/quality/QualityReport.test.tsx",
+          "requirements": [
+            "R5",
+            "A2"
+          ]
+        },
+        {
+          "name": "R5/R6: a report with no findings shows each area\u0027s zeros and rating",
+          "file": "src/features/quality/QualityReport.test.tsx",
+          "requirements": [
+            "R5",
+            "R6"
+          ]
+        },
+        {
+          "name": "R5/R6: a summary-only report shows the saved numbers per area and charts, and no lists",
+          "file": "src/features/quality/SavedReport.test.tsx",
+          "requirements": [
+            "R5",
+            "R6"
+          ]
+        },
+        {
+          "name": "R5: a full saved report shows the numbers per area saved with it",
+          "file": "src/features/quality/SavedReport.test.tsx",
+          "requirements": [
+            "R5",
+            "A3"
+          ]
+        },
+        {
+          "name": "R5/R6: each area is rated in words with its numbers, and one with no findings shows zeros, not a chart",
+          "file": "src/features/quality/AreaCards.test.tsx",
+          "requirements": [
+            "R5",
+            "R6"
+          ]
+        },
+        {
+          "name": "R6: a partly checked area with no findings is Good only in the part checked",
+          "file": "src/features/quality/AreaCards.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6: an area with no rules, or no check at all, is Not measured with no numbers",
+          "file": "src/features/quality/AreaCards.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R6: with no qualifying check every area reads Not measured, with no numbers",
+          "file": "src/features/quality/TrendsView.test.tsx",
+          "requirements": [
+            "R6"
+          ]
+        },
+        {
+          "name": "R7: every rule shows its area, and one without says No area yet",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: saving without an area says so beside the field and saves nothing, until one is picked",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R7: a rule replacing a shipped one starts in its area, which the developer can change",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "R8: a rule with no area can be given one by hand",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R8: shows the sorting, holds Run check, then reads the sorted rules and writes starting rules",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R8: with nothing to sort nothing is shown and the rules are not read again",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R8: a %s answer says why and that No area yet stays, and checks can still run",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "R8: closing the tab during sorting cancels it and leaves nothing shown as running",
+          "file": "src/features/quality/QualityTab.test.tsx",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_rules_with_no_area_are_sorted_once_and_only_their_area_changes",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_a_partial_answer_sorts_what_it_covers_and_the_rest_is_asked_next_time",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r8_a_choice_or_an_edit_made_while_sorting_runs_is_never_overwritten",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R8"
+          ]
+        },
+        {
+          "name": "r7_built_in_rules_come_sorted_into_their_areas",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_rules_saved_before_areas_load_whole_and_switches_and_marks_stay",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R7"
+          ]
+        },
+        {
+          "name": "r7_changing_an_area_does_not_change_a_saved_check",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R7",
+            "A3"
+          ]
+        },
+        {
+          "name": "r5_r6_findings_are_counted_by_their_rules_area_and_those_with_none_in_no_area",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R5",
+            "R6",
+            "A3"
+          ]
+        },
+        {
+          "name": "r6_a1_a2_a_check_saved_before_areas_opens_as_good_with_areas_from_its_own_rules",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "R6",
+            "A1",
+            "A2"
+          ]
+        },
+        {
+          "name": "a4_an_old_replacement_of_a_built_in_rule_takes_its_area_which_can_still_change",
+          "file": "src-tauri/tests/quality_areas.rs",
+          "requirements": [
+            "A4"
+          ]
+        }
+      ],
+      "kickbacks": []
+    }
+  ],
+  "revisionsUsed": 1,
   "requirementKickbacks": 0,
   "planReviewRounds": 0,
-  "planConflictHashes": [],
-  "sizeApproved": false,
-  "lastPlanConflicts": [],
-  "planRounds": [],
-  "planCheck": "notChecked",
+  "planConflictHashes": [
+    "7AC4D44B198A8D6C"
+  ],
+  "sizeApproved": true,
+  "lastPlanConflicts": [
+    {
+      "requirement": "R5",
+      "against": "design",
+      "kind": "scope",
+      "owner": "requirements",
+      "why": "This plan has 23 parts to build for 4 requirements. Plans this big have not finished in earlier runs: they take many hours and stall. Build a smaller first slice, then the rest.",
+      "evidence": "23 components in the design; the most one run is given is 20."
+    }
+  ],
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2027-01-01T13:21:46.8237646+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R5",
+          "against": "design",
+          "kind": "scope",
+          "owner": "requirements",
+          "why": "This plan has 23 parts to build for 4 requirements. Plans this big have not finished in earlier runs: they take many hours and stall. Build a smaller first slice, then the rest.",
+          "evidence": "23 components in the design; the most one run is given is 20."
+        }
+      ],
+      "resolution": "You chose: Pick the best compromise for me, this time and later"
+    }
+  ],
+  "planCheck": "conflicts",
   "planWaivedRules": [],
   "setAsideRequirements": [],
   "reusedChecks": {},
@@ -44,16 +525,77 @@
   "specialistsDone": [],
   "specialistCallbacks": 0,
   "specialistHashes": {},
-  "ran": [],
-  "accepted": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r1-add4.json",
+    "design/architect": "artifacts/02-design/architect-r1.json",
+    "design/arbiter": "artifacts/02-design/arbiter-r2.json",
+    "build/developer": "artifacts/03-build/developer-r2.json",
+    "challenge/security": "artifacts/04-challenge/security-r2.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r1.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r2.json"
+  },
   "extraRounds": 0,
-  "queueIds": [],
+  "queueIds": [
+    "QA-1"
+  ],
+  "focusFindingId": "QA-1",
   "itemShift": 0,
-  "passStamps": {},
+  "passStamps": {
+    "src-tauri/src/features/quality/areas.rs": "3889:639344074082862652",
+    "src-tauri/src/features/quality/commands.rs": "16176:639344077161444478",
+    "src-tauri/src/features/quality/findings.rs": "6712:639344086400150297",
+    "src-tauri/src/features/quality/history.rs": "17447:639344086477887062",
+    "src-tauri/src/features/quality/mod.rs": "18086:639344086437978804",
+    "src-tauri/src/features/quality/report.rs": "3794:639344086375648365",
+    "src-tauri/src/features/quality/rules.rs": "9037:639344074261810772",
+    "src-tauri/src/features/quality/sorting.rs": "5979:639344074197427326",
+    "src-tauri/src/features/quality/stack.rs": "8603:639344074471391362",
+    "src-tauri/src/features/quality/starter.rs": "9466:639344074437235081",
+    "src-tauri/src/features/quality/store.rs": "19004:639344074345295371",
+    "src-tauri/src/lib.rs": "23173:639344074551270613",
+    "src-tauri/tests/quality.rs": "115883:639344086616321848",
+    "src-tauri/tests/quality_areas.rs": "11148:639344086683349734",
+    "src-tauri/tests/quality_history.rs": "20286:639344088016462211",
+    "src/api/quality.test.ts": "2419:639344088428555520",
+    "src/api/quality.ts": "6493:639344088409143479",
+    "src/App.quality.test.tsx": "10875:639344099761337143",
+    "src/features/quality/AreaCards.test.tsx": "3427:639344088759205088",
+    "src/features/quality/AreaCards.tsx": "3095:639344088622932666",
+    "src/features/quality/chartLibrary.test.ts": "1816:639344088686591483",
+    "src/features/quality/chartStyle.ts": "923:639344088508806467",
+    "src/features/quality/checkRuns.ts": "6149:639344089190757023",
+    "src/features/quality/HistoryView.test.tsx": "11434:639344109767325830",
+    "src/features/quality/Quality.module.css": "6670:639344088651603401",
+    "src/features/quality/QualityReport.test.tsx": "11319:639344100374965494",
+    "src/features/quality/QualityReport.tsx": "4472:639344098929537363",
+    "src/features/quality/QualityTab.characterization.test.tsx": "2023:639344099682366954",
+    "src/features/quality/QualityTab.test.tsx": "39789:639344099726238498",
+    "src/features/quality/QualityTab.tsx": "10123:639344099368140101",
+    "src/features/quality/reportModel.test.ts": "3234:639344088823670686",
+    "src/features/quality/reportModel.ts": "3457:639344088493074808",
+    "src/features/quality/RulesEditor.tsx": "13576:639344099483091308",
+    "src/features/quality/SavedReport.test.tsx": "7233:639344099160196988",
+    "src/features/quality/SavedReport.tsx": "3326:639344099003759378",
+    "src/features/quality/SeverityBar.tsx": "2818:639344088564774046",
+    "src/features/quality/trendModel.test.ts": "2151:639344099375657823",
+    "src/features/quality/trendModel.ts": "2111:639344103792481049",
+    "src/features/quality/TrendsView.test.tsx": "7048:639344099077666314",
+    "src/features/quality/TrendsView.tsx": "4686:639344099043851984"
+  },
   "scopeRestored": [],
+  "configStamp": "639343987692112072",
   "scopePush": false,
   "acceptCut": false,
-  "hostStamps": {},
+  "hostStamps": {
+    "QA-1": "7233:639344099160196988"
+  },
   "verifying": [],
   "settled": 0,
   "confirmedSettles": 0,
@@ -67,31 +609,570 @@
   "scopedFiles": 0,
   "provedChecks": [],
   "buildRanSincePass": false,
-  "fixFiles": {},
+  "fixFiles": {
+    "QA-1": [
+      "src/features/quality/HistoryView.test.tsx"
+    ]
+  },
   "acceptedByYou": [],
-  "appAcceptsLoaded": false,
+  "appAcceptsLoaded": true,
   "claimedBuilt": [],
   "confirmedBuilt": 0,
   "builtWrong": 0,
   "canaryPasses": 0,
   "parked": [],
-  "reviewPasses": 0,
+  "reviewPasses": 2,
   "costUsd": 0,
   "budgetUsd": 10,
-  "agentCalls": 0,
-  "modelCalls": {},
+  "agentCalls": 11,
+  "modelCalls": {
+    "claude-sonnet-5-6": 11
+  },
   "startedAt": "2027-01-01T13:18:34.6959665+00:00",
-  "updatedAt": "2027-01-01T13:18:34.7169628+00:00",
-  "findings": [],
-  "lastChecks": [],
-  "checkPassedOn": {},
+  "updatedAt": "2027-01-01T14:40:05.4396212+00:00",
+  "findings": [
+    {
+      "id": "CHK-tauri-rust-tests",
+      "source": "check:tauri-rust-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Core: tests\u0027 is failing.",
+      "file": "",
+      "evidence": "\u2026\ntest a2_a_cut_group_is_halved_until_each_file_is_whole_or_alone ... ok\r\n\r\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a5_the_capabilities_are_narrowed_not_widened ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (11976) panicked at tests\\browser.rs:638:5:\r\nCargo.toml keeps the 4.0.5 version: version = \u00224.0.12\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.57s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/f9b441ba2ef8964d\\out\\tinkerdeck_lib-f9b441ba2ef8964d.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/276274a118a3edf1\\out\\tdk-276274a118a3edf1.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/cf7c31ea274acc2e\\out\\tinkerdeck-cf7c31ea274acc2e.exe)\r\n     Running tests\\batching.rs (src-tauri\\target\\debug\\build\\tinkerdeck/227173c4f95d1714\\out\\batching-227173c4f95d1714.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ca54af32df37c901\\out\\browser-ca54af32df37c901.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-1",
+      "source": "reviewer",
+      "cites": "USR-003",
+      "severity": "advisory",
+      "description": "The chart library is loaded to show cards that draw no chart. Loading SeverityBar lazily inside AreaCards, only when an area has findings, would avoid it.",
+      "file": "src/features/quality/TrendsView.tsx",
+      "line": 54,
+      "evidence": "The empty state (points.length === 0) renders the lazy AreaCards, and AreaCards.tsx:5 statically imports SeverityBar, which imports recharts. With byArea={null} no bar is ever drawn, yet the chart chunk is loaded. This contradicts the comment at TrendsView.tsx:11 (\u0027only loaded once there is a point to draw\u0027). SavedReport.tsx:8-10 does the same for a summary-only check with zero findings.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "REV-2",
+      "source": "reviewer",
+      "cites": "USR-003",
+      "severity": "advisory",
+      "description": "Small duplication: one helper that builds the cancel handler for a task and request id would serve both.",
+      "file": "src/features/quality/QualityTab.tsx",
+      "line": 102,
+      "evidence": "The task cancel closure (say \u0027Stopping\u2026\u0027, then api.hakiriCancelGenerate(id).catch) in sortRules (around lines 101-104) is repeated for the starter-rules task (around lines 160-163).",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "blocking",
+      "description": "Nothing proves that a finding or chart segment in a saved full report opens its detail. Add one test that opens a saved full report holding findings (through HistoryView, or SavedReport with a real detail pane), selects a finding and an area segment, and asserts the Detail list shows the rule, place and fix.",
+      "file": "src/features/quality/SavedReport.test.tsx",
+      "line": 130,
+      "evidence": "R5 acceptance 4 (\u0027Selecting a chart segment or finding in a saved full report shows the same detail as for a freshly run check\u0027) has no test. The saved-report fixtures have no findings (\u0060findings: []\u0060 at SavedReport.test.tsx:41 and HistoryView.test.tsx:59), SavedReport is given \u0060onDetail={vi.fn()}\u0060 that is never asserted (SavedReport.test.tsx:87, 98, 117, 130, 136), and no test in HistoryView or LatestSaved clicks a segment or finding. The detail-pane tests (QualityTab.test.tsx:304-334) use a freshly run check. If SavedReport stopped passing a working onDetail to Outcome, or the saved view stopped showing the pane, no test would fail.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "src/features/quality/HistoryView.test.tsx:138-172 (\u0027R5: a finding and an area segment of a saved full report open their detail\u0027) opens a saved full report holding two findings through HistoryView, selects a finding and asserts the Detail list shows its rule, place and fix, then selects the \u0027Security High 1\u0027 chart segment and asserts the Detail list shows only the security finding\u0027s rule, place and fix. It runs through HistoryView\u0027s own onDetail and DetailPane (HistoryView.tsx:160-161), so breaking either would fail it. Ran \u0060npx vitest run src/features/quality/HistoryView.test.tsx\u0060: 12/12 passed, this test included.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "advisory",
+      "description": "Save a check whose finding has a rule name and check, reword or delete the rule, reopen the report and assert the old wording is still there.",
+      "file": "src-tauri/tests/quality_history.rs",
+      "line": 30,
+      "evidence": "Edge case \u0027A saved finding whose rule has since been deleted or reworded is still shown as it was when checked\u0027 has no test naming R5. The saved-report round trip (quality_history.rs:127) uses findings with rule_name and rule_check None (lines 30-31), and r3_deleting_a_rule_does_not_change_an_already_shown_result (quality.rs:525) only checks findings already in memory, not a report read back from disk.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-3",
+      "source": "qa",
+      "cites": "R5",
+      "severity": "advisory",
+      "description": "Run the ordering test with a few hundred files as well, to show the numbers and charts still come first at that size.",
+      "file": "src/features/quality/QualityReport.test.tsx",
+      "line": 94,
+      "evidence": "R5 acceptance 2 names a report with hundreds of files. The ordering test uses the small default fixture. The order is fixed in the markup, with FileChart now below the findings.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-4",
+      "source": "qa",
+      "cites": "A1",
+      "severity": "advisory",
+      "description": "Write a history index and report holding \u0027clean\u0027 to disk and open them through page() and report().",
+      "file": "src-tauri/tests/quality_areas.rs",
+      "line": 303,
+      "evidence": "The test parses a CheckResult with verdict \u0027clean\u0027, then calls record(), which writes it back as \u0027good\u0027. No stored index.json or report file containing \u0027clean\u0027 is read through page() or report(). The serde alias on Verdict (report.rs:21) is still exercised, so removing it would fail the test.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.4954425,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1684041,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1410237,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1270401,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.1016266,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.1016336,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.2390666,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0.3252265,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Version 4.0.12 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 21.72581,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@4.0.12 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 1.9731094,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 2.3185715,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 28.8267582,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u2026\ntest a2_a_cut_group_is_halved_until_each_file_is_whole_or_alone ... ok\r\n\r\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a5_the_capabilities_are_narrowed_not_widened ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (11976) panicked at tests\\browser.rs:638:5:\r\nCargo.toml keeps the 4.0.5 version: version = \u00224.0.12\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.57s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/f9b441ba2ef8964d\\out\\tinkerdeck_lib-f9b441ba2ef8964d.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/276274a118a3edf1\\out\\tdk-276274a118a3edf1.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/cf7c31ea274acc2e\\out\\tinkerdeck-cf7c31ea274acc2e.exe)\r\n     Running tests\\batching.rs (src-tauri\\target\\debug\\build\\tinkerdeck/227173c4f95d1714\\out\\batching-227173c4f95d1714.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ca54af32df37c901\\out\\browser-ca54af32df37c901.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 1.69958,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Finished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.36s",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    }
+  ],
+  "fullGreenHash": "791D7D809A33EFB34FCE122236250D5E591DC2D7045B25E4677474FD1158BDC9",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.6588977,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.3162377,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.4027232,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.2142186,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.1764974,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.1696787,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.409493,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2027-01-01 13:09.\nVersion 4.0.12 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2027-01-01 13:16.\n\u003E tinkerdeck@4.0.12 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2027-01-01 13:09.\nNo unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 13:12.\n\u2026\n    text-align: center;\r\n    flex: none;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    white-space: nowrap;\r\n    min-width: max-content;\r\n    scroll-snap-align: start;\r\n  }\r\n\r\n  .ZestTabs-module_activeBackgroundBare__-4iBK {\r\n    position: absolute;\r\n    top: 0;\r\n    left: 0;\r\n    width: 100%;\r\n    height: 100%;\r\n    z-index: -1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 13:09.\n\u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                   7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js                  7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/CommandPalette-U18hpjvp.js         7.47 kB \u2502 gzip:   2.86 kB\r\ndist/assets/powershell-CFHJl5sT.js             7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                   7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js                7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js                 8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js                8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-DprKr4xj.js                  8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                    9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                   9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/clojure-BMjYHr_A.js               10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js                   11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/EditPane-u5oo8fgL.js              11.68 kB \u2502 gzip:   4.14 kB\r\ndist/assets/dist-t4nW4Pvi.js                  12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-D-GNxpny.js                  14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-2XcsQVHx.js                  16.34 kB \u2502 gzip:   7.46 kB\r\ndist/assets/javascript-qCveANmP.js            17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/SettingsDialog-gud0odNE.js        19.18 kB \u2502 gzip:   5.94 kB\r\ndist/assets/dist-DFfXDY7h.js                  20.98 kB \u2502 gzip:   9.37 kB\r\ndist/assets/dist-C7wgVH1U.js                  22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js                 22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/QualityTab-BhiSn6do.js            22.33 kB \u2502 gzip:   7.57 kB\r\ndist/assets/dist-CeS5NBD2.js                  23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js                25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-BbQS6Lhp.js                 26.94 kB \u2502 gzip:   8.92 kB\r\ndist/assets/css-BnMrqG3P.js                   27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-CZLujWNt.js                  28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/GitTab-DqcsJjvk.js                28.49 kB \u2502 gzip:   9.23 kB\r\ndist/assets/dist-B6WB_DP5.js                  28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-py5rEvdY.js                  30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js             31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-B-sOUmXd.js                  32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/QualityReport-u6ot_xZN.js         32.37 kB \u2502 gzip:  11.17 kB\r\ndist/assets/index-Dq785DRM.js                 36.58 kB \u2502 gzip:  12.60 kB\r\ndist/assets/sql-D0XecflT.js                   37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-xFRgm7b4.js                  45.12 kB \u2502 gzip:  15.63 kB\r\ndist/assets/dist-DagJLpJb.js                  45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-CKXELzRQ.js                  50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js            55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/index-42IsJyJH.js                 59.23 kB \u2502 gzip:  16.15 kB\r\ndist/assets/TrendChart-_DcrZGO6.js            66.21 kB \u2502 gzip:  18.47 kB\r\ndist/assets/dist-D0POSVgF.js                  83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-CaniBcrO.js                  87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-CQQaJ26W.js                  98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-BxljC7Wh.js                 103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/CartesianChart-CkrDichs.js       372.68 kB \u2502 gzip: 110.01 kB\r\ndist/assets/CodeSurface-DO70Q5LR.js          399.77 kB \u2502 gzip: 129.13 kB\r\ndist/assets/index-DiVZwYtM.js              1,098.06 kB \u2502 gzip: 328.72 kB\r\n\u2713 built in 24.58s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 13:09.\nNo clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 13:09.\n\u2026\n\r\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a5_the_capabilities_are_narrowed_not_widened ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (15824) panicked at tests\\browser.rs:638:5:\r\nCargo.toml keeps the 4.0.5 version: version = \u00224.0.12\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n   Compiling tinkerdeck v4.0.12 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 42.39s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/f9b441ba2ef8964d\\out\\tinkerdeck_lib-f9b441ba2ef8964d.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/276274a118a3edf1\\out\\tdk-276274a118a3edf1.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/cf7c31ea274acc2e\\out\\tinkerdeck-cf7c31ea274acc2e.exe)\r\n     Running tests\\batching.rs (src-tauri\\target\\debug\\build\\tinkerdeck/227173c4f95d1714\\out\\batching-227173c4f95d1714.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ca54af32df37c901\\out\\browser-ca54af32df37c901.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 13:09.\nFinished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2.43s",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "16AEDC5EA015A6A5BDBB828D21664DD48FB1568E5465F068A1848FD670F14211",
+    "tauri-web-typecheck": "8576F56F5451739918FF69E7B5654F096F6C159ED0CF40E7A780F4C75FDDA9E6",
+    "tauri-rust-format": "CD8A60A0B594C77AE5A82108100750933C97B0B830FE277F2E3AF980CED010CA",
+    "tauri-web-tests": "54369B29EB440C934C2CBC9C9E65AC7516B504D3221E2E1751F5526BCE9E3FA3",
+    "tauri-web-build": "9033C0F384D152D425F1CC026BC06A72596F9500AF867684EF0425895AC290F3",
+    "tauri-rust-lints": "738CCB41EEE19F7C6B7DD1DE97CBA42A0ABA7113755EA71BA8E2990DB0592564",
+    "tauri-rust-build": "7F5391F54524883A0B2FCC4239446CAF7DE17A18B6FBB6869C2CB0C82DF2349B"
+  },
   "checkFailedOn": {},
   "generatedByChecks": [],
   "ignoredPaths": [],
   "acceptedGaps": [],
   "convertedFindings": [],
   "scopeExtensions": [],
-  "rulings": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    },
+    {
+      "key": "TAU-011|automated check window tests with coverage failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Window: tests, with coverage\u0027 failed. Accepted for this app: b;sh"
+    }
+  ],
   "shortcuts": 0,
   "routeHistory": [],
   "amendments": [],
@@ -101,20 +1182,96 @@
   "skippedFiles": [],
   "skippedWhy": [],
   "blockerRepeats": 0,
+  "additionsJudgedFor": "06CD9FAEB4DD5B8D",
   "pendingAdditionIds": [],
-  "acceptedAdditions": [],
+  "acceptedAdditions": [
+    {
+      "id": "A1",
+      "title": "Checks saved before the rename still open",
+      "parent": "R6",
+      "why": "Results already saved with the old word \u0027Clean\u0027 must still open and now read \u0027Good\u0027.",
+      "decidedBy": "arbiter",
+      "reason": "A1: Without this, results you already saved would stop opening or still say \u0027Clean\u0027, while the agreed change is that every screen says \u0027Good\u0027.; A2: To list only one area\u0027s findings from a chart, and to keep old reports as they were when checked, each finding has to keep a note of its area.; A3: A check you have just run needs its Security, Health and Efficiency numbers straight away, matching what History shows for it later.; A4: Your own version of a built-in rule already counts under the built-in\u0027s area and was agreed to start with that area filled in, and you can still change it."
+    },
+    {
+      "id": "A2",
+      "title": "Each finding remembers its area",
+      "parent": "R5",
+      "why": "Clicking part of the Security chart has to list only the Security findings, as they were when checked.",
+      "decidedBy": "arbiter",
+      "reason": "A1: Without this, results you already saved would stop opening or still say \u0027Clean\u0027, while the agreed change is that every screen says \u0027Good\u0027.; A2: To list only one area\u0027s findings from a chart, and to keep old reports as they were when checked, each finding has to keep a note of its area.; A3: A check you have just run needs its Security, Health and Efficiency numbers straight away, matching what History shows for it later.; A4: Your own version of a built-in rule already counts under the built-in\u0027s area and was agreed to start with that area filled in, and you can still change it."
+    },
+    {
+      "id": "A3",
+      "title": "A finished check carries its numbers per area",
+      "parent": "R5",
+      "why": "A check that has just finished must show the three areas without waiting to be read back from history.",
+      "decidedBy": "arbiter",
+      "reason": "A1: Without this, results you already saved would stop opening or still say \u0027Clean\u0027, while the agreed change is that every screen says \u0027Good\u0027.; A2: To list only one area\u0027s findings from a chart, and to keep old reports as they were when checked, each finding has to keep a note of its area.; A3: A check you have just run needs its Security, Health and Efficiency numbers straight away, matching what History shows for it later.; A4: Your own version of a built-in rule already counts under the built-in\u0027s area and was agreed to start with that area filled in, and you can still change it."
+    },
+    {
+      "id": "A4",
+      "title": "An old replacement of a built-in rule takes the built-in\u0027s area",
+      "parent": "R7",
+      "why": "Your own version of a built-in rule already counted under that rule\u0027s area, so it keeps it instead of showing \u0027No area yet\u0027.",
+      "decidedBy": "arbiter",
+      "reason": "A1: Without this, results you already saved would stop opening or still say \u0027Clean\u0027, while the agreed change is that every screen says \u0027Good\u0027.; A2: To list only one area\u0027s findings from a chart, and to keep old reports as they were when checked, each finding has to keep a note of its area.; A3: A check you have just run needs its Security, Health and Efficiency numbers straight away, matching what History shows for it later.; A4: Your own version of a built-in rule already counts under the built-in\u0027s area and was agreed to start with that area filled in, and you can still change it."
+    }
+  ],
   "designSeeded": false,
   "preflightAnswered": false,
   "analystQuestions": 0,
-  "analysisClosed": false,
+  "analysisClosed": true,
   "youDecided": 0,
-  "requirementsApproved": false,
-  "seriesProposed": false,
+  "requirementsApproved": true,
+  "seriesProposed": true,
   "seriesDeclined": false,
-  "revisionNumber": 0,
-  "title": "",
-  "subtitle": "",
+  "seriesId": "1b486fd7",
+  "revisionNumber": 2,
+  "title": "Quality results lead with summary numbers and charts for Security, Health and\u2026 (and 3 more)",
+  "subtitle": "Revision 2 of 3 \u00B7 part of: Save check results (and 4 more)",
   "seriesBoundaryAnswered": false,
   "signOffRounds": 0,
-  "changedFiles": []
+  "changedFiles": [
+    "src-tauri/src/features/quality/areas.rs",
+    "src-tauri/src/features/quality/commands.rs",
+    "src-tauri/src/features/quality/findings.rs",
+    "src-tauri/src/features/quality/history.rs",
+    "src-tauri/src/features/quality/mod.rs",
+    "src-tauri/src/features/quality/report.rs",
+    "src-tauri/src/features/quality/rules.rs",
+    "src-tauri/src/features/quality/sorting.rs",
+    "src-tauri/src/features/quality/stack.rs",
+    "src-tauri/src/features/quality/starter.rs",
+    "src-tauri/src/features/quality/store.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/quality.rs",
+    "src-tauri/tests/quality_areas.rs",
+    "src-tauri/tests/quality_history.rs",
+    "src/api/quality.test.ts",
+    "src/api/quality.ts",
+    "src/App.quality.test.tsx",
+    "src/features/quality/AreaCards.test.tsx",
+    "src/features/quality/AreaCards.tsx",
+    "src/features/quality/chartLibrary.test.ts",
+    "src/features/quality/chartStyle.ts",
+    "src/features/quality/checkRuns.ts",
+    "src/features/quality/HistoryView.test.tsx",
+    "src/features/quality/Quality.module.css",
+    "src/features/quality/QualityReport.test.tsx",
+    "src/features/quality/QualityReport.tsx",
+    "src/features/quality/QualityTab.characterization.test.tsx",
+    "src/features/quality/QualityTab.test.tsx",
+    "src/features/quality/QualityTab.tsx",
+    "src/features/quality/reportModel.test.ts",
+    "src/features/quality/reportModel.ts",
+    "src/features/quality/RulesEditor.tsx",
+    "src/features/quality/SavedReport.test.tsx",
+    "src/features/quality/SavedReport.tsx",
+    "src/features/quality/SeverityBar.tsx",
+    "src/features/quality/trendModel.test.ts",
+    "src/features/quality/trendModel.ts",
+    "src/features/quality/TrendsView.test.tsx",
+    "src/features/quality/TrendsView.tsx"
+  ]
 }

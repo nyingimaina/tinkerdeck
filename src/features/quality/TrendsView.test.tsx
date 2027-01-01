@@ -88,7 +88,7 @@ describe("trends", () => {
 
     const table = screen.getByRole("table");
     expect(table).toHaveTextContent("High 1 · Medium 2 · Low 3");
-    expect(table).toHaveTextContent("No rules");
+    expect(table).toHaveTextContent("Not measured");
     expect(table).toHaveTextContent("Partly checked. Not checked: big.rs");
   });
 
@@ -102,6 +102,15 @@ describe("trends", () => {
     render(view());
     expect(await screen.findByText("A second check is needed to see a trend.")).toBeInTheDocument();
     expect(drawn(await graph("Security"))).toHaveLength(1);
+  });
+
+  it("R6: with no qualifying check every area reads Not measured, with no numbers", async () => {
+    quality.historyTrends.mockResolvedValue([]);
+    render(view());
+
+    for (const name of ["Security", "Health", "Efficiency"]) {
+      expect((await screen.findByRole("listitem", { name })).textContent).toBe(`${name}Not measured`);
+    }
   });
 
   it("A3: says how many findings are on no graph", async () => {

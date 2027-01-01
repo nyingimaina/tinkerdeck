@@ -6,7 +6,7 @@ import type { ConfigView, TerminalDef } from "./state/model";
 // The Quality tab as a workspace tab (R1, R3, R5).
 const h = vi.hoisted(() => ({
   view: null as unknown as ConfigView,
-  quality: { availability: vi.fn(), rules: vi.fn(), starterRules: vi.fn(), runCheck: vi.fn() },
+  quality: { availability: vi.fn(), rules: vi.fn(), starterRules: vi.fn(), runCheck: vi.fn(), sortRules: vi.fn() },
 }));
 const nothing = {
   status: "nothing",
@@ -111,6 +111,7 @@ beforeEach(() => {
     .mockReset()
     .mockResolvedValue({ notice: null, defaults: [], global: [], workspace: [], starterDone: true });
   h.quality.starterRules.mockReset();
+  h.quality.sortRules.mockReset().mockResolvedValue({ status: "notNeeded", message: null, sorted: 0 });
 });
 
 describe("Quality workspace tab (R1, R3, R5)", () => {

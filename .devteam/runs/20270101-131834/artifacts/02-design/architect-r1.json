@@ -1,0 +1,106 @@
+{
+  "summary": "Extends revision 1's quality feature. No new dependency, capability permission, CSP change or version bump. Revision 3 (R9-R11) is not built; AreaCards takes plain numbers so it can reuse them.\n\nCORE. (1) Rule gains area: Option<Area> (areas.rs already has Area); RuleInput gains area: Option<String>. RuleInput::validate keeps an unknown or missing area as None, so old files and AI answers still load. A new validate_typed also requires one of the three ('This rule is missing an area (Security, Health or Efficiency).') and is used only by RuleStore::save_global and save_workspace, the developer's save paths. defaults() fills each shipped rule's area from the areas.rs table. RuleStore::load gives a stored rule that has a shipped id and no area that shipped area (A4). The quality-rules.json version stays 1; starterDone, stackDone and disabledDefaults are untouched. (2) The starter and stack prompts add \"area\":\"security|health|efficiency\" with one line defining each (efficiency = performance problems in the code). Check prompts and rules_block are unchanged. (3) New sorting.rs: collects the global and this workspace's rules with no area (at most 2 x MAX_RULES_PER_LEVEL). None, or an unreadable store, returns notNeeded with no gate, no process and no request. Otherwise it takes the existing quality gate, calls progress(0,1), asks once through the existing ask() with numbered id, wording and check, and accepts JSON {\"areas\":[{\"n\":1,\"area\":\"health\"}]}. Under the store lock it reloads and applies through one new store method, in one atomic commit, which sets only area, only where the rule at that scope still has no area and the same wording and check. Unanswered or unknown entries stay unsorted for the next open; an answer that sorts nothing is a failure. The lock is never held during the AI call. Nothing else marks 'sorted': the saved area is the mark. (4) Verdict::Clean becomes Verdict::Good, serialized 'good', with serde alias 'clean' so history saved by revision 1 still reads (A1). (5) Finding gains area (from its rule at check time) and CheckResult gains byArea and rulesByArea, all serde(default) (A2, A3). AreaCounts and AreaRules move from history.rs to areas.rs with one tally(rules, rule_counts) used by both mod.rs and history::summarise; summarise reads rule.area instead of area_of(id). history::report fills a missing finding.area from that entry's saved rule set, never from today's rules.\n\nBOUNDARY (all mirrored in src/api/quality.ts). New command quality_sort_rules(workspaceId: string, requestId: string) -> SortResult { status: 'sorted'|'notNeeded'|'failed'|'notReady'|'cancelled', message: string|null, sorted: number }; a thin shell over sorting.rs on spawn_blocking, workspace id checked against config, progress through the existing task-progress event, cancel through the existing hakiri cancel; registered in lib.rs. Changed types: Area = 'security'|'health'|'efficiency'; Rule.area: Area|null; RuleInput.area: string; Finding.area: Area|null; Verdict = 'good'|'needsAttention'|'blocking'; CheckResult.byArea and rulesByArea.\n\nWINDOW. Ratings: reportModel.verdictWord says Good / Good in the part checked; new pure areaRating(counts, ruleCount, partly) returns Not measured (no counts or ruleCount 0, shown with no numbers and no chart), else Blocking, Needs attention, Good or Good in the part checked. A saved check is 'part checked' when partly, stopped or failed; a live one when truncated. Rating is always words. New AreaCards.tsx: three cards (rating, High/Medium/Low numbers, one SeverityBar each), one column on phones and three where there is room; zero findings shows zeros and a plain 'no findings' track, not an empty chart; one line says how many findings come from rules with no area and count only in the whole rating. SeverityBar gains an optional label (distinct accessible names per card) and an optional onSelect (without it, no buttons). Selection becomes {severity, area?, total?} so an area segment opens the existing detail pane with that area's findings. Report order in QualityReport: rating and totals, area cards, overall severity bar, not-checked notes, findings, per-file chart, then the existing files list in Outcome. A saved full report passes the entry's byArea and rulesByArea (the saved numbers) into the same component. A summary-only report shows rating, area cards and bar from the entry, what was not checked, and 'The findings and files of this check are no longer stored.', with no lists. SavedReport imports the chart parts lazily so recharts still loads only when drawn. Trends with no qualifying check shows AreaCards as Not measured above the existing message; the trend table says 'Not measured' instead of 'No rules'.\n\nRULES SCREEN. Every rule, shipped ones included, shows its area or 'No area yet'. The form has an Area select starting at 'Choose an area…'; saving without one shows the message beside that field and calls nothing (the core refuses too). While a new rule's id matches a shipped id and the area was not chosen, the shipped area is filled in.\n\nSORTING ON SCREEN. QualityTab's once-per-open effect calls sortRules after availability, whether or not a check can run there (a non-git workspace still gets its rules sorted), and before starterRules. Only when the progress event arrives (there is real work) does it show 'Sorting your rules into areas…', a task with Stop, and hold Run check, so a workspace with nothing to sort shows nothing. sorted > 0 reloads RulesEditor. Failure shows the reason in its own notice ('… These rules show No area yet; checks still run. Sorting is tried again the next time you open this tab.') and releases Run check. Closing the tab cancels the request and quiets the task, as for starter rules.\n\nSCALE AND COST. Sorting is one bounded request, only while unsorted rules exist. The tally is bounded by the rule caps. History gains a few fields per report (still 100 reports); pages, index and trends are unchanged in size and reads. No new reads, polling, listeners or startup work; the three extra small charts load only with a report.\n\nCOMPROMISES. A rule that replaces a shipped one and was saved without an area takes the shipped area rather than being sent to the AI, matching how it was already counted. Overview cards for the latest whole-project check are left to revision 3; here the area cards appear on every report and in the empty Trends state.\n\nUSR-004: freeze current behaviour of rule saving/loading, report order and the tab's starter flow with characterization tests before changing them, then update the assertions this change is meant to alter.",
+  "impact": {
+    "touches": [
+      "Rule model, rule store and shipped rules (area)",
+      "Starter and stack rule prompts",
+      "Check result, findings, verdict and saved history",
+      "Command registration in lib.rs",
+      "Quality report, saved report, rules editor, quality tab, trends table, severity bar",
+      "src/api/quality.ts types and calls",
+      "Existing Rust and window tests that build rules, findings, results or mock the quality calls"
+    ],
+    "reuses": [
+      "areas.rs Area and shipped-area table",
+      "mod.rs ask() and hakiri sessions/cancel",
+      "session::quality_gate via admit_check",
+      "RuleStore commit (atomic write, refuses an unreadable file) and store::lock",
+      "shared::progress::emit_progress and api/tasks withTaskProgress",
+      "taskRegistry",
+      "SeverityBar, FindingDetail/SidePane, chartStyle, Quality.module.css"
+    ],
+    "adds": [
+      "src-tauri/src/features/quality/sorting.rs",
+      "quality_sort_rules command and qualityApi.sortRules",
+      "src/features/quality/AreaCards.tsx",
+      "areaRating in reportModel.ts",
+      "src-tauri/tests/quality_areas.rs"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/features/quality/**",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/quality*.rs",
+    "src-tauri/tests/lib_wiring_characterization.rs",
+    "src/api/quality.ts",
+    "src/api/quality.test.ts",
+    "src/features/quality/**",
+    "src/App*.test.tsx"
+  ],
+  "components": [
+    { "name": "RuleAreaModel", "path": "src-tauri/src/features/quality/rules.rs", "requirements": ["R7", "R8"] },
+    { "name": "AreaTally", "path": "src-tauri/src/features/quality/areas.rs", "requirements": ["R5", "R6", "R7", "A3"] },
+    { "name": "RuleStoreAreas", "path": "src-tauri/src/features/quality/store.rs", "requirements": ["R7", "R8", "A4"] },
+    { "name": "GeneratedRuleAreas", "path": "src-tauri/src/features/quality/starter.rs", "requirements": ["R7"] },
+    { "name": "StackRuleAreas", "path": "src-tauri/src/features/quality/stack.rs", "requirements": ["R7"] },
+    { "name": "RuleSorting", "path": "src-tauri/src/features/quality/sorting.rs", "requirements": ["R8"] },
+    { "name": "SortCommand", "path": "src-tauri/src/features/quality/commands.rs", "requirements": ["R8"] },
+    { "name": "SortCommandWiring", "path": "src-tauri/src/lib.rs", "requirements": ["R8"] },
+    { "name": "GoodVerdict", "path": "src-tauri/src/features/quality/report.rs", "requirements": ["R6", "A1"] },
+    { "name": "CheckResultAreas", "path": "src-tauri/src/features/quality/mod.rs", "requirements": ["R5", "A3"] },
+    { "name": "FindingArea", "path": "src-tauri/src/features/quality/findings.rs", "requirements": ["R5", "A2"] },
+    { "name": "HistoryAreas", "path": "src-tauri/src/features/quality/history.rs", "requirements": ["R5", "R7", "A2", "A3"] },
+    { "name": "QualityApiTypes", "path": "src/api/quality.ts", "requirements": ["R5", "R6", "R7", "R8"] },
+    { "name": "RatingWords", "path": "src/features/quality/reportModel.ts", "requirements": ["R5", "R6"] },
+    { "name": "AreaCards", "path": "src/features/quality/AreaCards.tsx", "requirements": ["R5", "R6"] },
+    { "name": "SeverityBar", "path": "src/features/quality/SeverityBar.tsx", "requirements": ["R5"] },
+    { "name": "ReportOrder", "path": "src/features/quality/QualityReport.tsx", "requirements": ["R5", "R6"] },
+    { "name": "SavedReportFirstCharts", "path": "src/features/quality/SavedReport.tsx", "requirements": ["R5", "R6"] },
+    { "name": "TrendsNotMeasured", "path": "src/features/quality/TrendsView.tsx", "requirements": ["R6"] },
+    { "name": "ReportStyles", "path": "src/features/quality/Quality.module.css", "requirements": ["R5", "R6", "R7"] },
+    { "name": "RulesEditorAreas", "path": "src/features/quality/RulesEditor.tsx", "requirements": ["R7", "R8"] },
+    { "name": "SortOnOpen", "path": "src/features/quality/QualityTab.tsx", "requirements": ["R8"] },
+    { "name": "AreaTests", "path": "src-tauri/tests/quality_areas.rs", "requirements": ["R6", "R7", "R8", "A1", "A2", "A3", "A4"] }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Checks saved before the rename still open",
+      "why": "Results already saved with the old word 'Clean' must still open and now read 'Good'.",
+      "parent": "R6",
+      "kind": "enabling",
+      "touches": ["data"],
+      "acceptance": ["A history entry and report saved with the verdict 'clean' open without error and are rated Good."]
+    },
+    {
+      "id": "A2",
+      "title": "Each finding remembers its area",
+      "why": "Clicking part of the Security chart has to list only the Security findings, as they were when checked.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": ["data", "api"],
+      "acceptance": [
+        "Selecting an area's segment lists only findings of that area and severity.",
+        "A report saved before this change gets its findings' areas from the rules saved with that check, not today's rules."
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "A finished check carries its numbers per area",
+      "why": "A check that has just finished must show the three areas without waiting to be read back from history.",
+      "parent": "R5",
+      "kind": "enabling",
+      "touches": ["api"],
+      "acceptance": ["A freshly finished check shows the same per-area numbers as the same check opened from History."]
+    },
+    {
+      "id": "A4",
+      "title": "An old replacement of a built-in rule takes the built-in's area",
+      "why": "Your own version of a built-in rule already counted under that rule's area, so it keeps it instead of showing 'No area yet'.",
+      "parent": "R7",
+      "kind": "behaviour",
+      "touches": ["data"],
+      "acceptance": ["A rule saved earlier with a built-in id and no area shows the built-in's area, is not sent to the AI, and its area can still be changed."]
+    }
+  ]
+}

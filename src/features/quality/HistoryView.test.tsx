@@ -10,6 +10,7 @@ const { quality } = vi.hoisted(() => ({
     runCheck: vi.fn(),
     availability: vi.fn(),
     starterRules: vi.fn(),
+    sortRules: vi.fn(),
     rules: vi.fn(),
     historyTrends: vi.fn(),
   },
@@ -33,7 +34,7 @@ const entry = (id: number, over: Partial<HistoryEntry> = {}): HistoryEntry => ({
   finishedAt: new Date(2027, 0, 1, 9, 30).getTime() - id * 60_000,
   mode: "uncommitted",
   commit: null,
-  verdict: "clean",
+  verdict: "good",
   counts: none,
   byArea: { security: none, health: none, efficiency: none, unsorted: none },
   rulesByArea: { security: 1, health: 1, efficiency: 1, unsorted: 0 },
@@ -57,7 +58,7 @@ const result: CheckResult = {
   message: null,
   findings: [],
   counts: none,
-  verdict: "clean",
+  verdict: "good",
   fileCounts: [],
   files: ["a.rs"],
   skippedBinary: [],
@@ -66,6 +67,8 @@ const result: CheckResult = {
   baseline: false,
   notes: [],
   partlyChecked: [],
+  byArea: { security: none, health: none, efficiency: none, unsorted: none },
+  rulesByArea: { security: 1, health: 1, efficiency: 1, unsorted: 0 },
   included: "",
 };
 
@@ -83,6 +86,7 @@ beforeEach(() => {
   quality.historyReport.mockResolvedValue({ state: "full", entry: entry(21), result });
   quality.runCheck.mockResolvedValue(result);
   quality.availability.mockResolvedValue({ reason: null, included: "" });
+  quality.sortRules.mockResolvedValue({ status: "notNeeded", message: null, sorted: 0 });
   quality.starterRules.mockResolvedValue({ status: "notNeeded", message: null, rules: [], saved: false });
   quality.rules.mockResolvedValue({ notice: null, defaults: [], global: [], workspace: [], starterDone: true });
   quality.historyTrends.mockResolvedValue([]);
@@ -129,6 +133,42 @@ describe("history", () => {
 
     expect(rows()).toHaveLength(20);
     expect(screen.queryByRole("navigation", { name: "History pages" })).toBeNull();
+  });
+
+  it("R5: a finding and an area segment of a saved full report open their detail", async () => {
+    const finding = (ruleId: string, area: "security" | "health", file: string) => ({
+      ruleId,
+      ruleName: `Rule ${ruleId}`,
+      ruleCheck: null,
+      file,
+      line: 3,
+      severity: "high" as const,
+      reason: "Broken.",
+      fix: `Fix ${ruleId}.`,
+      area,
+    });
+    const one = { high: 1, medium: 0, low: 0 };
+    const byArea = { security: one, health: one, efficiency: none, unsorted: none };
+    const counts = { high: 2, medium: 0, low: 0 };
+    const findings = [finding("tidy", "health", "b.rs"), finding("keys", "security", "a.rs")];
+    quality.historyReport.mockResolvedValue({
+      state: "full",
+      entry: entry(0, { verdict: "blocking", counts, byArea }),
+      result: { ...result, verdict: "blocking", counts, findings },
+    });
+    render(view);
+    await ready();
+    fireEvent.click(rows()[0]);
+    const list = await screen.findByRole("list", { name: "Findings" });
+
+    fireEvent.click(within(list).getAllByRole("button")[0]);
+    let detail = await screen.findByRole("list", { name: "Detail" });
+    for (const text of ["Rule: Rule tidy", "b.rs:3", "Suggested fix: Fix tidy."]) expect(detail).toHaveTextContent(text);
+
+    fireEvent.click(screen.getByRole("button", { name: "Security High 1" }));
+    detail = screen.getByRole("list", { name: "Detail" });
+    for (const text of ["Rule: Rule keys", "a.rs:3", "Suggested fix: Fix keys."]) expect(detail).toHaveTextContent(text);
+    expect(detail).not.toHaveTextContent("b.rs");
   });
 
   it("R4: opening a row by keyboard shows its report, and back returns to the same page", async () => {

@@ -34,6 +34,7 @@ fn finding(rule: &str, severity: Severity, line: u32) -> Finding {
         severity,
         reason: "Breaks the rule.".into(),
         fix: None,
+        area: area_of(rule),
     }
 }
 
@@ -54,6 +55,8 @@ fn done(findings: Vec<Finding>) -> (CheckResult, RunFacts) {
         baseline: false,
         notes: Vec::new(),
         partly_checked: Vec::new(),
+        by_area: Default::default(),
+        rules_by_area: Default::default(),
         included: "all".into(),
     };
     let facts = RunFacts {
@@ -515,6 +518,7 @@ fn a1_every_shipped_rule_has_an_area_and_its_findings_are_counted_there() {
     let mut rules = defaults();
     rules.push(Rule {
         id: "my-own-rule".into(),
+        area: None,
         ..defaults()[0].clone()
     });
     save_with(dir.path(), "w1", &Mode::Baseline, &done(findings), &rules).expect("saved");

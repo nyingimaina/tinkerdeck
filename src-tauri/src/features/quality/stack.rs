@@ -8,6 +8,7 @@
 //! the per-workspace cap. The done mark is saved in the same commit as the rules, never on a
 //! failed, stopped, invalid or empty answer.
 
+use super::areas::area_guide;
 use super::range;
 use super::rules::MAX_RULES_PER_LEVEL;
 use super::starter::{self, Probe, StackProbe, StarterResult};
@@ -22,12 +23,17 @@ pub const NO_ROOM_MESSAGE: &str =
     "This workspace is at 40 rules, so security rules will be written once one is deleted.";
 
 /// The fixed instruction for the stack step. `{limit}` is replaced by the number of rules that fit.
-pub const STACK_SYSTEM_PROMPT: &str = "You list the most common security exploits and developer \
+pub const STACK_SYSTEM_PROMPT: &str = concat!(
+    "You list the most common security exploits and developer \
 mistakes for a project's stack: both problems particular to each language and problems common to \
 all programming, for every stack present in the file list and extension counts. Reply with JSON \
 only, no other text, in exactly this shape: {\"rules\":[{\"id\":\"<short-kebab-id>\",\
 \"text\":\"<the rule in plain words>\",\"severity\":\"high|medium|low\",\
-\"check\":\"<how a reviewer judges it from changed lines>\"}]}. Write at most {limit} rules.";
+\"check\":\"<how a reviewer judges it from changed lines>\",\
+\"area\":\"security|health|efficiency\"}]}. ",
+    area_guide!(),
+    " Write at most {limit} rules."
+);
 
 /// Whether the first open after the starting rules still needs the stack step.
 pub fn needed(store: &RuleStore, workspace_id: &str) -> bool {

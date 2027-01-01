@@ -3,6 +3,7 @@
 //! The window is never trusted: every rule, typed by a person or written by Hakiri, goes through
 //! [`RuleInput::validate`], which names exactly what is missing.
 
+use super::areas::{area_of, Area};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -41,6 +42,9 @@ pub struct Rule {
     pub severity: Severity,
     /// How the rule is judged.
     pub check: String,
+    /// `None` is "No area yet".
+    #[serde(default)]
+    pub area: Option<Area>,
 }
 
 /// A rule as typed or generated: every part may be missing until it is validated.
@@ -50,6 +54,7 @@ pub struct RuleInput {
     pub text: Option<String>,
     pub severity: Option<String>,
     pub check: Option<String>,
+    pub area: Option<String>,
 }
 
 fn present(value: &Option<String>) -> Option<String> {
@@ -69,10 +74,12 @@ impl RuleInput {
             text: field("text"),
             severity: field("severity"),
             check: field("check"),
+            area: field("area"),
         }
     }
 
-    /// Check every part and return the rule, or a message naming what is missing or wrong.
+    /// Check every part and return the rule, or a message naming what is missing or wrong. A missing
+    /// or unknown area is kept as none, so saved files and generated answers still load.
     pub fn validate(&self) -> Result<Rule, String> {
         let id = present(&self.id);
         let text = present(&self.text);
@@ -125,7 +132,17 @@ impl RuleInput {
             text,
             severity,
             check,
+            area: self.area.as_deref().and_then(Area::parse),
         })
+    }
+
+    /// [`RuleInput::validate`] for a rule the developer saves, which must also name its area.
+    pub fn validate_typed(&self) -> Result<Rule, String> {
+        let rule = self.validate()?;
+        if rule.area.is_none() {
+            return Err("This rule is missing an area (Security, Health or Efficiency).".into());
+        }
+        Ok(rule)
     }
 }
 
@@ -188,6 +205,7 @@ pub fn defaults() -> Vec<Rule> {
             text: (*text).into(),
             severity: *severity,
             check: (*check).into(),
+            area: area_of(id),
         })
         .collect()
 }

@@ -5,6 +5,7 @@
 //! validator as a typed rule; malformed rules are dropped. The set is saved once and never
 //! regenerated, and it never overwrites rules the user owns.
 
+use super::areas::area_guide;
 use super::range;
 use super::rules::{Rule, RuleInput, MAX_RULES_PER_LEVEL};
 use super::store::RuleStore;
@@ -28,11 +29,15 @@ pub(crate) const NO_STARTER_STACK: &str =
 pub(crate) const NO_SECURITY_STACK: &str =
     "The stack could not be told from this workspace's files, so no security rules were written.";
 
-pub const STARTER_SYSTEM_PROMPT: &str = "You write a short starting set of code quality rules for \
+pub const STARTER_SYSTEM_PROMPT: &str = concat!(
+    "You write a short starting set of code quality rules for \
 a project, from its file list and manifests. Reply with JSON only, no other text, in exactly this \
 shape: {\"rules\":[{\"id\":\"<short-kebab-id>\",\"text\":\"<the rule in plain words>\",\
-\"severity\":\"high|medium|low\",\"check\":\"<how a reviewer judges it from changed lines>\"}]}. \
-Write at most 10 rules that fit this stack.";
+\"severity\":\"high|medium|low\",\"check\":\"<how a reviewer judges it from changed lines>\",\
+\"area\":\"security|health|efficiency\"}]}. ",
+    area_guide!(),
+    " Write at most 10 rules that fit this stack."
+);
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

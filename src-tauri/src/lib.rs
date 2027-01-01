@@ -465,6 +465,7 @@ pub fn run() {
             features::quality::commands::quality_set_default_enabled,
             features::quality::commands::quality_run_check,
             features::quality::commands::quality_starter_rules,
+            features::quality::commands::quality_sort_rules,
             features::quality::history_commands::quality_history_page,
             features::quality::history_commands::quality_history_report,
             features::quality::history_commands::quality_history_trends,

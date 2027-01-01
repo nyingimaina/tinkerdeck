@@ -1,7 +1,13 @@
-// What both report charts and the findings list share (R6, R8).
-import type { Severity } from "../../api/quality";
+// What the report charts, the area cards and the findings list share (R5, R6, R8).
+import type { Area, Severity } from "../../api/quality";
 
 export const ANIMATION_MS = 600;
+
+export const AREAS: { value: Area; label: string }[] = [
+  { value: "security", label: "Security" },
+  { value: "health", label: "Health" },
+  { value: "efficiency", label: "Efficiency" },
+];
 
 /** Worst first. Colour only ever accompanies the label. */
 export const SEVERITIES: { value: Severity; label: string; color: string }[] = [

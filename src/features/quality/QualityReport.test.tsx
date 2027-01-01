@@ -32,6 +32,7 @@ const finding = (line: number, over: Partial<Finding> = {}): Finding => ({
   severity: "high",
   reason: "Query joins input.",
   fix: null,
+  area: "security",
   ...over,
 });
 
@@ -49,11 +50,28 @@ const result = (over: Partial<CheckResult> = {}): CheckResult => ({
   baseline: false,
   notes: [],
   partlyChecked: [],
+  byArea: {
+    security: { high: 1, medium: 0, low: 0 },
+    health: { high: 0, medium: 0, low: 0 },
+    efficiency: { high: 0, medium: 0, low: 0 },
+    unsorted: { high: 0, medium: 0, low: 0 },
+  },
+  rulesByArea: { security: 1, health: 1, efficiency: 1, unsorted: 0 },
   included: "",
   ...over,
 });
 
-const clean = { verdict: "clean" as const, counts: { high: 0, medium: 0, low: 0 }, findings: [], fileCounts: [] };
+const none = { high: 0, medium: 0, low: 0 };
+const clean = {
+  verdict: "good" as const,
+  counts: none,
+  findings: [],
+  fileCounts: [],
+  byArea: { security: none, health: none, efficiency: none, unsorted: none },
+};
+
+/** The whole check's bar, which comes after the areas' own. */
+const overallChart = () => screen.getAllByTestId("severity-chart").slice(-1)[0];
 
 function show(over: Partial<CheckResult> = {}) {
   const onSelect = vi.fn();
@@ -73,18 +91,40 @@ describe("quality report", () => {
     expect(report.textContent).not.toMatch(/%|score/i);
   });
 
-  it("R7: a partly checked run never shows a plain Clean", () => {
+  it("R5: the area numbers and charts come above the findings, and the file chart below them", () => {
+    show();
+    const follows = (first: Element, second: Element) =>
+      Boolean(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const areas = screen.getByRole("list", { name: "Areas" });
+    const findings = screen.getByRole("list", { name: "Findings" });
+    expect(follows(areas, findings)).toBe(true);
+    expect(follows(screen.getByRole("button", { name: "High 1" }), findings)).toBe(true);
+    expect(follows(findings, screen.getByRole("group", { name: "Findings per file" }))).toBe(true);
+  });
+
+  it("R5: choosing part of an area's chart asks for that area's findings", () => {
+    const { onSelect } = show();
+    fireEvent.click(screen.getByRole("button", { name: "Security High 1" }));
+    expect(onSelect).toHaveBeenLastCalledWith({ severity: "high", area: "security", total: 1 });
+  });
+
+  it("R5/R6: a report with no findings shows each area's zeros and rating", () => {
+    show(clean);
+    expect(screen.getByRole("listitem", { name: "Security" })).toHaveTextContent("GoodHigh 0 · Medium 0 · Low 0");
+  });
+
+  it("R6/R7: a partly checked run never shows a plain Good", () => {
     show({ ...clean, truncated: true });
-    expect(screen.getByText("Clean in the part checked")).toBeInTheDocument();
+    expect(screen.getAllByText("Good in the part checked")).toHaveLength(4);
     expect(screen.getByText("Only part of the change was checked.")).toBeInTheDocument();
-    expect(screen.queryByText("Clean")).not.toBeInTheDocument();
+    expect(screen.queryByText("Good")).not.toBeInTheDocument();
   });
 
   it("R11: a baseline is labelled as whole files and unchecked files make it partly checked", () => {
     show({ ...clean, baseline: true, truncated: true, partlyChecked: ["big.rs"] });
     expect(screen.getByText("baseline: whole files")).toBeInTheDocument();
     expect(screen.getByText("Partly checked: only part of the project was checked.")).toBeInTheDocument();
-    expect(screen.queryByText("Clean")).not.toBeInTheDocument();
+    expect(screen.queryByText("Good")).not.toBeInTheDocument();
     expect(screen.getByRole("list", { name: "Not checked" })).toHaveTextContent(
       "Partly checked (too big to send whole): big.rs",
     );
@@ -101,7 +141,7 @@ describe("quality report", () => {
 
   it("R6/R7: no findings is said in words, worded as no broken rule, with no charts", () => {
     show(clean);
-    expect(screen.getByText("Clean")).toBeInTheDocument();
+    expect(screen.getAllByText("Good")).toHaveLength(4);
     expect(screen.getByText("Hakiri found no broken rule.")).toBeInTheDocument();
     expect(screen.getByText("No broken rules found in the changed lines.")).toBeInTheDocument();
     expect(screen.queryByTestId("severity-chart")).not.toBeInTheDocument();
@@ -141,8 +181,7 @@ describe("quality report", () => {
   it("R6: a zero severity has no segment and a disabled button", () => {
     show();
     expect(screen.getByRole("button", { name: "Medium 0" })).toBeDisabled();
-    const chart = screen.getByTestId("severity-chart");
-    expect(chart.querySelectorAll(".recharts-bar")).toHaveLength(1);
+    expect(overallChart().querySelectorAll(".recharts-bar")).toHaveLength(1);
   });
 
   it("R6: a severity button, a file row by keyboard and a finding each ask for their detail", () => {
@@ -166,7 +205,8 @@ describe("quality report", () => {
     vi.stubGlobal("matchMedia", () => media);
     const { onSelect, container } = show();
     expect(container.querySelector(".recharts-label-list")).toHaveTextContent("1");
-    const [segment, bar] = container.querySelectorAll(".recharts-bar-rectangle path");
+    const segment = overallChart().querySelector(".recharts-bar-rectangle path")!;
+    const bar = [...container.querySelectorAll(".recharts-bar-rectangle path")].slice(-1)[0];
     fireEvent.click(segment);
     expect(onSelect).toHaveBeenLastCalledWith({ severity: "high" });
     fireEvent.click(bar);

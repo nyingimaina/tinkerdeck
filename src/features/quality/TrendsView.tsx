@@ -10,6 +10,7 @@ import styles from "./Quality.module.css";
 
 // The chart library is only loaded once there is a point to draw.
 const TrendChart = lazy(() => import("./TrendChart").then((m) => ({ default: m.TrendChart })));
+const AreaCards = lazy(() => import("./AreaCards").then((m) => ({ default: m.AreaCards })));
 
 const COLUMNS = [
   { displayLabel: "Date and time", cellRenderer: (p: TrendPoint) => savedTime(p.finishedAt) },
@@ -46,7 +47,16 @@ export function TrendsView({ workspaceId, active }: Props) {
 
   if (problem) return <ReadProblem what="Trends could not be read" problem={problem} onRetry={retry} />;
   if (loading || !points) return <p role="status">Loading trends…</p>;
-  if (points.length === 0) return <p role="status">Run a whole-project check to see trends here.</p>;
+  if (points.length === 0) {
+    return (
+      <div className={styles.stack}>
+        <Suspense fallback={null}>
+          <AreaCards byArea={null} rulesByArea={null} partly={false} />
+        </Suspense>
+        <p role="status">Run a whole-project check to see trends here.</p>
+      </div>
+    );
+  }
 
   const unsorted = notOnGraphs(points);
   return (

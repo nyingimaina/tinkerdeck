@@ -1,24 +1,38 @@
 // What the report says and which findings a click means (R6, R7, R8). No React, no calls.
-import type { CheckResult, Finding, Severity, SeverityCounts, Verdict } from "../../api/quality";
-import { SEVERITIES } from "./chartStyle";
+import type { Area, CheckResult, Finding, Severity, SeverityCounts, Verdict } from "../../api/quality";
+import { AREAS, SEVERITIES } from "./chartStyle";
 
 /** Findings listed; the rest are counted in words (R8). */
 export const SHOWN_FINDINGS = 20;
 
 const MAX_PATH_CHARS = 22;
 
-/** What was clicked, for the detail view. */
-export type Selection = { severity: Severity } | { file: string } | { finding: Finding };
+/**
+ * What was clicked, for the detail view. A segment of an area's bar names the area and carries that
+ * area's total, which also covers findings the core did not send.
+ */
+export type Selection = { severity: Severity; area?: Area; total?: number } | { file: string } | { finding: Finding };
 
 const VERDICTS: Record<Verdict, string> = {
-  clean: "Clean",
+  good: "Good",
   needsAttention: "Needs attention",
   blocking: "Blocking",
 };
 
-/** A partly checked run never reads as a plain Clean (R7). */
+/** A partly checked run never reads as a plain Good (R6). */
 export function verdictWord(verdict: Verdict, truncated: boolean): string {
-  return truncated && verdict === "clean" ? "Clean in the part checked" : VERDICTS[verdict];
+  return truncated && verdict === "good" ? "Good in the part checked" : VERDICTS[verdict];
+}
+
+/** The rating of one area. With no counts or no rules it was not measured, never Good (R6). */
+export function areaRating(
+  counts: SeverityCounts | null,
+  ruleCount: number,
+  partly: boolean,
+): { verdict: Verdict | null; word: string } {
+  if (!counts || ruleCount === 0) return { verdict: null, word: "Not measured" };
+  const verdict = counts.high > 0 ? "blocking" : counts.medium + counts.low > 0 ? "needsAttention" : "good";
+  return { verdict, word: verdictWord(verdict, partly) };
 }
 
 /** The counts by severity in words. */
@@ -46,9 +60,11 @@ export function selected(result: CheckResult, selection: Selection) {
   let total: number;
   let matches: (f: Finding) => boolean;
   if ("severity" in selection) {
-    title = `${severityOf(selection.severity)?.label} findings`;
-    total = result.counts[selection.severity];
-    matches = (f) => f.severity === selection.severity;
+    const { severity, area } = selection;
+    const label = severityOf(severity)?.label;
+    title = area ? `${AREAS.find((a) => a.value === area)?.label}: ${label} findings` : `${label} findings`;
+    total = selection.total ?? result.counts[severity];
+    matches = (f) => f.severity === severity && (!area || f.area === area);
   } else {
     const counts = result.fileCounts.find((c) => c.file === selection.file);
     title = selection.file;

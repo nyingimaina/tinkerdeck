@@ -15,6 +15,7 @@ pub mod history_commands;
 pub mod range;
 pub mod report;
 pub mod rules;
+pub mod sorting;
 pub mod stack;
 pub mod starter;
 pub mod store;
@@ -24,6 +25,7 @@ use crate::features::hakiri::generate::{request, Dialogue};
 use crate::features::hakiri::parts::{self, Part, Paths};
 use crate::features::hakiri::session;
 use crate::features::hakiri::sidecar::Spawner;
+use areas::{AreaCounts, AreaRules};
 use findings::{Counts, Finding};
 use range::{Mode, Range, Resolved, MAX_RANGE_FILES};
 use report::{FileCounts, Verdict};
@@ -109,6 +111,12 @@ pub struct CheckResult {
     pub notes: Vec<String>,
     /// Files too big to send whole.
     pub partly_checked: Vec<String>,
+    /// Every finding counted by its rule's area, before the list is cut.
+    #[serde(default)]
+    pub by_area: AreaCounts,
+    /// How many rules of each area were in force.
+    #[serde(default)]
+    pub rules_by_area: AreaRules,
     /// What kinds of change a check includes, shown beside the run controls.
     pub included: String,
 }
@@ -129,6 +137,8 @@ impl CheckResult {
             baseline: false,
             notes: Vec::new(),
             partly_checked: Vec::new(),
+            by_area: AreaCounts::default(),
+            rules_by_area: AreaRules::default(),
             included: range::INCLUDED.into(),
         }
     }
@@ -460,6 +470,7 @@ fn check(
     base.counts = report.counts;
     base.verdict = Some(report.verdict);
     base.file_counts = report.file_counts;
+    (base.by_area, base.rules_by_area) = areas::tally(args.rules, &report.rule_counts);
     facts.rule_counts = report.rule_counts;
     base.findings = report.findings;
     base

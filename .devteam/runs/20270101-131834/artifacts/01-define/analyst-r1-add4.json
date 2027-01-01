@@ -1,0 +1,221 @@
+{
+  "summary": "This is revision 2 of 3 of a larger feature (R5 to R8). Tinkerdeck\u0027s Quality tab keeps each workspace\u0027s check results, so they survive closing the tab and restarting the app. The developer, who may be a novice, sees three cards (Security, Health, Efficiency) with a plain rating and counts, a trend graph for each drawn from whole-project checks, and a paged history of past reports. Every rule gets one of those three areas: built-in rules come sorted, the developer picks the area for their own rules, and the AI sorts the rules that already exist once. Charts and summary numbers come first; lists of findings and files come after.",
+  "requirements": [
+    {
+      "id": "R5",
+      "text": "Quality results lead with summary numbers and charts for Security, Health and Efficiency; findings and then checked files come below. A saved report shows its numbers per area and its charts first. A report whose full detail is no longer kept shows the numbers and charts and says the findings and files are no longer stored.",
+      "acceptance": [
+        "Opening a report shows the per-area numbers and charts above any finding or file list",
+        "A report with hundreds of files still shows its numbers and charts first",
+        "Opening a check older than the newest 100 shows its numbers and charts and the message that findings and files are no longer kept, with no empty lists or errors",
+        "Selecting a chart segment or finding in a saved full report shows the same detail as for a freshly run check"
+      ],
+      "rationale": "A novice should grasp the state of the code without reading a list of files.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A report with zero findings shows zeros and its rating, not blank charts",
+        "A saved finding whose rule has since been deleted or reworded is still shown as it was when checked"
+      ],
+      "pitfalls": [
+        "A saved report must not be recalculated with today\u0027s rules"
+      ],
+      "rules": [
+        "USR-002",
+        "USR-005",
+        "USR-006",
+        "TAU-012",
+        "USR-003"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R6",
+      "text": "Ratings use the words Good, Needs attention and Blocking, both for a whole check and for each area. Blocking: at least one high-severity finding. Needs attention: only medium or low findings. Good: no findings, worded \u0027Good in the part checked\u0027 if not everything was checked. Not measured (areas): the area had no rules, or there is no qualifying whole-project check. The word \u0027Clean\u0027 is replaced by \u0027Good\u0027 everywhere.",
+      "acceptance": [
+        "An area with one high and many low findings reads Blocking",
+        "An area with only medium or low findings reads Needs attention",
+        "A checked area with rules and no findings reads Good",
+        "A partly checked run with no findings in an area reads \u0027Good in the part checked\u0027",
+        "An area with no rules reads Not measured and shows no zero that could pass for a result",
+        "The word \u0027Clean\u0027 appears on no screen as a rating"
+      ],
+      "rationale": "The developer chose these words, and the screens must agree with each other.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A finding that belongs to no area counts towards the whole check\u0027s rating but towards no area\u0027s",
+        "A rating is always given in words, not by colour alone"
+      ],
+      "pitfalls": [
+        "Zero findings with zero rules must never read as Good"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "rating words",
+          "attribute": "allowed values",
+          "op": "one-of",
+          "value": "Good, Good in the part checked, Needs attention, Blocking, Not measured",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "area with no rules",
+          "attribute": "rating",
+          "op": "equals",
+          "value": "Not measured",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Every rule has one area: Security, Health or Efficiency (performance problems in the developer\u0027s code). Built-in rules come sorted and cannot be changed: Security = no-hardcoded-secrets, no-injection; Efficiency = no-unbounded-work, no-unreleased-resources, small-server-limits; Health = no-swallowed-errors, no-debug-leftovers, no-duplicated-code. The developer must pick an area when adding a rule and can change the area of any of their own rules.",
+      "acceptance": [
+        "The rules screen shows the area of every rule, including built-in ones",
+        "Saving a new rule without an area shows a message next to the area field and saves nothing",
+        "Changing an own rule\u0027s area is still in effect after a restart, and the next check counts its findings under the new area",
+        "Rules the AI writes for a project arrive with an area"
+      ],
+      "rationale": "Without an area, findings cannot be split into the three cards and graphs.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A user rule that replaces a built-in rule starts with the built-in\u0027s area filled in, and counts under whatever area the developer leaves it with",
+        "An AI-written rule with a missing or unknown area is kept and treated as \u0027No area yet\u0027",
+        "Rules saved before this feature load without being reported as unreadable or being lost",
+        "Changing an area does not change saved results of earlier checks"
+      ],
+      "pitfalls": [
+        "Adding areas must not cause AI-written rules to be generated a second time",
+        "Switched-off built-in rules stay switched off"
+      ],
+      "rules": [
+        "USR-001",
+        "USR-004",
+        "USR-005",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "rule area",
+          "attribute": "allowed values",
+          "op": "one-of",
+          "value": "Security, Health, Efficiency",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "area of a new rule typed by the developer",
+          "attribute": "required",
+          "op": "must",
+          "value": "yes",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Rules that already exist without an area (the developer\u0027s own, and AI-suggested ones, both global and per workspace) are sorted into areas by the AI once. The developer can change any result. Until sorting succeeds they show as \u0027No area yet\u0027.",
+      "acceptance": [
+        "Opening the Quality tab with unsorted rules shows that they are being sorted, and afterwards each shows an area",
+        "Once sorted, reopening the tab or restarting the app does not sort them again",
+        "If the AI is not available or answers badly, the rules show \u0027No area yet\u0027, a message says why, checks can still be run, and sorting is tried again the next time the tab is opened",
+        "The developer can set the area of a \u0027No area yet\u0027 rule by hand"
+      ],
+      "rationale": "The developer chose this so the cards are meaningful without extra work.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "An area the developer picked is never overwritten by sorting, even if picked while sorting was running",
+        "A partial answer sorts the rules it covers and leaves the rest for the next try",
+        "Closing the tab during sorting leaves nothing shown as running and no half-written rules"
+      ],
+      "pitfalls": [
+        "Sorting changes only a rule\u0027s area, never its wording, severity or check",
+        "With nothing to sort, no AI request is made"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "AI sorting",
+          "attribute": "overwrite a developer\u0027s chosen area",
+          "op": "must-not",
+          "value": "yes",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "Checks saved before the rename still open. Results already saved with the old word \u0027Clean\u0027 must still open and now read \u0027Good\u0027.",
+      "acceptance": [
+        "A history entry and report saved with the verdict \u0027clean\u0027 open without error and are rated Good."
+      ],
+      "rationale": "Results already saved with the old word \u0027Clean\u0027 must still open and now read \u0027Good\u0027.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Each finding remembers its area. Clicking part of the Security chart has to list only the Security findings, as they were when checked.",
+      "acceptance": [
+        "Selecting an area\u0027s segment lists only findings of that area and severity.",
+        "A report saved before this change gets its findings\u0027 areas from the rules saved with that check, not today\u0027s rules."
+      ],
+      "rationale": "Clicking part of the Security chart has to list only the Security findings, as they were when checked.",
+      "derivedFrom": "R5",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "A finished check carries its numbers per area. A check that has just finished must show the three areas without waiting to be read back from history.",
+      "acceptance": [
+        "A freshly finished check shows the same per-area numbers as the same check opened from History."
+      ],
+      "rationale": "A check that has just finished must show the three areas without waiting to be read back from history.",
+      "derivedFrom": "R5",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A4",
+      "text": "An old replacement of a built-in rule takes the built-in\u0027s area. Your own version of a built-in rule already counted under that rule\u0027s area, so it keeps it instead of showing \u0027No area yet\u0027.",
+      "acceptance": [
+        "A rule saved earlier with a built-in id and no area shows the built-in\u0027s area, is not sent to the AI, and its area can still be changed."
+      ],
+      "rationale": "Your own version of a built-in rule already counted under that rule\u0027s area, so it keeps it instead of showing \u0027No area yet\u0027.",
+      "derivedFrom": "R7",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

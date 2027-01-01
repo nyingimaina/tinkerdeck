@@ -5,7 +5,7 @@ vi.mock("@tauri-apps/api/core", () => ({ invoke }));
 
 import { qualityApi } from "./quality";
 
-const rule = { id: "a", text: "t", severity: "low", check: "c" };
+const rule = { id: "a", text: "t", severity: "low", check: "c", area: "health" };
 
 beforeEach(() => {
   invoke.mockReset();
@@ -47,6 +47,7 @@ describe("R1/R2/R3/R4/R5 quality api", () => {
       { workspaceId: "w", id: "a", enabled: false },
     ],
     ["R5", () => qualityApi.starterRules("w", "r2"), "quality_starter_rules", { workspaceId: "w", requestId: "r2" }],
+    ["R8", () => qualityApi.sortRules("w", "r4"), "quality_sort_rules", { workspaceId: "w", requestId: "r4" }],
     ["R1/R4", () => qualityApi.historyPage("w", 2), "quality_history_page", { workspaceId: "w", page: 2 }],
     [
       "R1/R2/R4",

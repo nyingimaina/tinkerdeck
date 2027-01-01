@@ -86,6 +86,8 @@ export function holdCheckRun(workspaceId: string): () => void {
   };
 }
 
+const NONE = { high: 0, medium: 0, low: 0 };
+
 const failure = (message: string, included: string): CheckResult => ({
   status: "failed",
   message,
@@ -100,6 +102,8 @@ const failure = (message: string, included: string): CheckResult => ({
   baseline: false,
   notes: [],
   partlyChecked: [],
+  byArea: { security: NONE, health: NONE, efficiency: NONE, unsorted: NONE },
+  rulesByArea: { security: 0, health: 0, efficiency: 0, unsorted: 0 },
   included,
 });
 

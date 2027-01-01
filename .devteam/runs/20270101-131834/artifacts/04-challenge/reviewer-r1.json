@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src/features/quality/TrendsView.tsx",
+      "line": 54,
+      "evidence": "The empty state (points.length === 0) renders the lazy AreaCards, and AreaCards.tsx:5 statically imports SeverityBar, which imports recharts. With byArea={null} no bar is ever drawn, yet the chart chunk is loaded. This contradicts the comment at TrendsView.tsx:11 ('only loaded once there is a point to draw'). SavedReport.tsx:8-10 does the same for a summary-only check with zero findings.",
+      "description": "The chart library is loaded to show cards that draw no chart. Loading SeverityBar lazily inside AreaCards, only when an area has findings, would avoid it."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src/features/quality/QualityTab.tsx",
+      "line": 102,
+      "evidence": "The task cancel closure (say 'Stopping…', then api.hakiriCancelGenerate(id).catch) in sortRules (around lines 101-104) is repeated for the starter-rules task (around lines 160-163).",
+      "description": "Small duplication: one helper that builds the cancel handler for a task and request id would serve both."
+    }
+  ],
+  "verifications": []
+}

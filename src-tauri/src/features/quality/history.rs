@@ -4,7 +4,7 @@
 //! and `reports/<entry>.json` the full report of the newest [`MAX_REPORTS`]. A page or a trend reads
 //! only the index. An index that cannot be read is reported and never written over.
 
-use super::areas::{area_of, Area};
+use super::areas::{tally, Area, AreaCounts, AreaRules};
 use super::findings::Counts;
 use super::range::Mode;
 use super::report::{self, Verdict};
@@ -14,7 +14,7 @@ use crate::logger;
 use crate::shared::atomic;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -42,24 +42,6 @@ pub enum CheckKind {
     Uncommitted,
     Since,
     Baseline,
-}
-
-/// Finding counts for each area; `unsorted` holds those of rules with no area.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct AreaCounts {
-    pub security: Counts,
-    pub health: Counts,
-    pub efficiency: Counts,
-    pub unsorted: Counts,
-}
-
-/// How many rules of each area were in force.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-pub struct AreaRules {
-    pub security: u32,
-    pub health: u32,
-    pub efficiency: u32,
-    pub unsorted: u32,
 }
 
 /// One rule as it was in force for a check.
@@ -294,11 +276,14 @@ pub fn report(
             result: None,
         });
     };
-    let result = if position < MAX_REPORTS {
+    let mut result = if position < MAX_REPORTS {
         read_report(&report_path(&folder, &stored.summary.id))?
     } else {
         None
     };
+    if let Some(result) = result.as_mut() {
+        fill_areas(result, &index, stored.rule_set);
+    }
     Ok(SavedReport {
         state: if result.is_some() {
             ReportState::Full
@@ -441,17 +426,23 @@ fn read_report(path: &Path) -> Result<Option<CheckResult>, String> {
     }
 }
 
-fn rules_by_area(index: &Index, rule_set: u32) -> AreaRules {
-    let mut out = AreaRules::default();
-    for rule in index.rule_sets.get(&rule_set).into_iter().flatten() {
-        match rule.area {
-            Some(Area::Security) => out.security += 1,
-            Some(Area::Health) => out.health += 1,
-            Some(Area::Efficiency) => out.efficiency += 1,
-            None => out.unsorted += 1,
-        }
+/// Give findings saved without an area the one their rule had in that check, never today's (A2).
+fn fill_areas(result: &mut CheckResult, index: &Index, rule_set: u32) {
+    let areas: HashMap<String, Area> = index
+        .rule_sets
+        .get(&rule_set)
+        .into_iter()
+        .flatten()
+        .filter_map(|rule| Some((rule.id.to_ascii_lowercase(), rule.area?)))
+        .collect();
+    for finding in result.findings.iter_mut().filter(|f| f.area.is_none()) {
+        finding.area = areas.get(&finding.rule_id.to_ascii_lowercase()).copied();
     }
-    out
+}
+
+fn rules_by_area(index: &Index, rule_set: u32) -> AreaRules {
+    let rules = index.rule_sets.get(&rule_set).into_iter().flatten();
+    AreaRules::of(rules.map(|rule| rule.area))
 }
 
 fn entry_of(index: &Index, stored: &Stored) -> HistoryEntry {
@@ -468,27 +459,11 @@ fn summarise(finished: &Finished<'_>) -> (Summary, Vec<RuleRef>) {
         .iter()
         .map(|rule| RuleRef {
             id: rule.id.clone(),
-            area: area_of(&rule.id),
+            area: rule.area,
             severity: rule.severity,
         })
         .collect();
-    let mut by_area = AreaCounts::default();
-    for (rule_id, counts) in &finished.facts.rule_counts {
-        // A finding of a rule that was not in force belongs to no graph.
-        let area = rules
-            .iter()
-            .find(|rule| rule.id.eq_ignore_ascii_case(rule_id))
-            .and_then(|rule| rule.area);
-        let total = match area {
-            Some(Area::Security) => &mut by_area.security,
-            Some(Area::Health) => &mut by_area.health,
-            Some(Area::Efficiency) => &mut by_area.efficiency,
-            None => &mut by_area.unsorted,
-        };
-        total.high += counts.high;
-        total.medium += counts.medium;
-        total.low += counts.low;
-    }
+    let (by_area, _) = tally(finished.rules, &finished.facts.rule_counts);
     let (mode, commit) = match finished.mode {
         Mode::Uncommitted => (CheckKind::Uncommitted, None),
         Mode::Since(typed) => {

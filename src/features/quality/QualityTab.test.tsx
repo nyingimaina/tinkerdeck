@@ -13,6 +13,7 @@ const { quality, tauri, progress } = vi.hoisted(() => ({
     setDefaultEnabled: vi.fn(),
     runCheck: vi.fn(),
     starterRules: vi.fn(),
+    sortRules: vi.fn(),
     historyPage: vi.fn(),
     historyReport: vi.fn(),
   },
@@ -33,7 +34,7 @@ import { QualityTab } from "./QualityTab.tsx";
 // The report is lazy and brings recharts; load it up front so no test's time limit pays for that.
 import "./QualityReport";
 
-const rule = (id: string, text: string) => ({ id, text, severity: "low" as const, check: `check ${id}` });
+const rule = (id: string, text: string) => ({ id, text, severity: "low" as const, check: `check ${id}`, area: "health" as const });
 
 const RULES: RulesView = {
   notice: null,
@@ -48,7 +49,7 @@ const result = (over: Partial<CheckResult>): CheckResult => ({
   message: null,
   findings: [],
   counts: { high: 0, medium: 0, low: 0 },
-  verdict: "clean",
+  verdict: "good",
   fileCounts: [],
   files: [],
   skippedBinary: [],
@@ -57,6 +58,13 @@ const result = (over: Partial<CheckResult>): CheckResult => ({
   baseline: false,
   notes: [],
   partlyChecked: [],
+  byArea: {
+    security: { high: 0, medium: 0, low: 0 },
+    health: { high: 0, medium: 0, low: 0 },
+    efficiency: { high: 0, medium: 0, low: 0 },
+    unsorted: { high: 0, medium: 0, low: 0 },
+  },
+  rulesByArea: { security: 1, health: 1, efficiency: 1, unsorted: 0 },
   included: "",
   ...over,
 });
@@ -68,6 +76,7 @@ beforeEach(() => {
   Object.values(tauri).forEach((f) => f.mockReset());
   quality.availability.mockResolvedValue({ reason: null, included: "Untracked files are included." });
   quality.starterRules.mockResolvedValue({ status: "notNeeded", message: null, rules: [] });
+  quality.sortRules.mockResolvedValue({ status: "notNeeded", message: null, sorted: 0 });
   quality.rules.mockResolvedValue(RULES);
   quality.saveRule.mockResolvedValue(RULES);
   quality.deleteRule.mockResolvedValue(RULES);
@@ -127,7 +136,7 @@ describe("quality tab: running a check", () => {
       result({
         verdict: "blocking",
         counts: { high: 1, medium: 0, low: 0 },
-        findings: [{ ruleId: "x", ruleName: null, ruleCheck: null, file: "a.rs", line: 3, severity: "high", reason: "Code leaks a key.", fix: null }],
+        findings: [{ ruleId: "x", ruleName: null, ruleCheck: null, file: "a.rs", line: 3, severity: "high", reason: "Code leaks a key.", fix: null, area: null }],
         files: ["a.rs"],
         skippedBinary: ["i.png"],
       }),
@@ -260,8 +269,8 @@ const blocking = result({
   verdict: "blocking",
   counts: { high: 2, medium: 0, low: 0 },
   findings: [
-    { ruleId: "x", ruleName: "No secrets.", ruleCheck: "A key is in the code.", file: "a.rs", line: 3, severity: "high", reason: "Code leaks a key.", fix: "Read it from the environment." },
-    { ruleId: "y", ruleName: null, ruleCheck: null, file: "b.rs", line: 9, severity: "high", reason: "Input joins a query.", fix: null },
+    { ruleId: "x", ruleName: "No secrets.", ruleCheck: "A key is in the code.", file: "a.rs", line: 3, severity: "high", reason: "Code leaks a key.", fix: "Read it from the environment.", area: "security" },
+    { ruleId: "y", ruleName: null, ruleCheck: null, file: "b.rs", line: 9, severity: "high", reason: "Input joins a query.", fix: null, area: null },
   ],
   fileCounts: [
     { file: "a.rs", high: 1, medium: 0, low: 0 },
@@ -545,6 +554,7 @@ describe("quality tab: rules", () => {
     type("Rule wording", "No magic numbers!");
     type("Rule check", "A literal number appears.");
     fireEvent.change(screen.getByLabelText("Applies to"), { target: { value: "global" } });
+    type("Area (required)", "health");
     fireEvent.click(button("Save rule"));
     await waitFor(() =>
       expect(quality.saveRule).toHaveBeenCalledWith("global", "w", null, {
@@ -552,6 +562,7 @@ describe("quality tab: rules", () => {
         text: "No magic numbers!",
         severity: "medium",
         check: "A literal number appears.",
+        area: "health",
       }),
     );
     await waitFor(() => expect(screen.queryByRole("form")).not.toBeInTheDocument());
@@ -600,9 +611,155 @@ describe("quality tab: rules", () => {
     await openRules();
     fireEvent.click(button("Add rule"));
     type("Rule wording", "Something");
+    type("Area (required)", "health");
     fireEvent.click(button("Save rule"));
     expect(await screen.findByRole("alert")).toHaveTextContent("missing a check");
     expect(screen.getByLabelText("Rule wording")).toHaveValue("Something");
+  });
+});
+
+describe("quality tab: rule areas", () => {
+  const AREA = "Area (required)";
+  const unsortedMine = { ...RULES, workspace: [{ ...rule("mine", "Workspace words."), area: null }] };
+
+  it("R7: every rule shows its area, and one without says No area yet", async () => {
+    quality.rules.mockResolvedValue(unsortedMine);
+    await openRules();
+    const shipped = screen.getByRole("region", { name: "Shipped rules" });
+    expect(within(shipped).getByText("Area: Health")).toBeInTheDocument();
+    const own = screen.getByRole("region", { name: "This workspace's rules" });
+    expect(within(own).getByText("Area: No area yet")).toBeInTheDocument();
+  });
+
+  it("R7: saving without an area says so beside the field and saves nothing, until one is picked", async () => {
+    await openRules();
+    fireEvent.click(button("Add rule"));
+    type("Rule wording", "Something");
+    fireEvent.click(button("Save rule"));
+    expect(screen.getByRole("alert")).toHaveTextContent("Pick an area");
+    expect(screen.getByLabelText(AREA)).toHaveAttribute("aria-invalid", "true");
+    expect(quality.saveRule).not.toHaveBeenCalled();
+    type(AREA, "efficiency");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    fireEvent.click(button("Save rule"));
+    await waitFor(() =>
+      expect(quality.saveRule).toHaveBeenCalledWith("workspace", "w", null, expect.objectContaining({ area: "efficiency" })),
+    );
+  });
+
+  it("R7: a rule replacing a shipped one starts in its area, which the developer can change", async () => {
+    await openRules();
+    fireEvent.click(button("Add rule"));
+    type("Rule id", "SHIPPED");
+    expect(screen.getByLabelText(AREA)).toHaveValue("health");
+    type("Rule id", "other");
+    expect(screen.getByLabelText(AREA)).toHaveValue("");
+    type(AREA, "security");
+    type("Rule id", "shipped");
+    expect(screen.getByLabelText(AREA)).toHaveValue("security");
+  });
+
+  it("R8: a rule with no area can be given one by hand", async () => {
+    quality.rules.mockResolvedValue(unsortedMine);
+    await openRules();
+    fireEvent.click(button("Edit workspace rule mine"));
+    type(AREA, "security");
+    fireEvent.click(button("Save rule"));
+    await waitFor(() =>
+      expect(quality.saveRule).toHaveBeenCalledWith("workspace", "w", "mine", expect.objectContaining({ area: "security" })),
+    );
+  });
+});
+
+describe("quality tab: sorting rules into areas", () => {
+  const SORTING = "Sorting your rules into areas…";
+  let answer: (value: unknown) => void = () => {};
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // The core says there is work, then leaves the answer open.
+    quality.sortRules.mockImplementation(() => {
+      progress.say(0, 1);
+      return new Promise((resolve) => {
+        answer = resolve;
+      });
+    });
+  });
+  afterEach(() => {
+    act(() => taskRegistry.reset());
+    vi.useRealTimers();
+  });
+
+  async function sortingShown() {
+    const view = render(<QualityTab workspaceId="w" workspaceName="Shop" />);
+    await screen.findByText(SORTING);
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    return view;
+  }
+  const sortTask = () => taskRegistry.getSnapshot().filter((task) => task.key === "sort:w");
+
+  it("R8: shows the sorting, holds Run check, then reads the sorted rules and writes starting rules", async () => {
+    await sortingShown();
+    expect(button("Run check")).toBeDisabled();
+    expect(quality.starterRules).not.toHaveBeenCalled();
+    expect(sortTask()).toMatchObject([{ state: "running" }]);
+    const reads = quality.rules.mock.calls.length;
+    await act(async () => answer({ status: "sorted", message: null, sorted: 2 }));
+    expect(screen.queryByText(SORTING)).not.toBeInTheDocument();
+    expect(sortTask()).toMatchObject([{ state: "done" }]);
+    await waitFor(() => expect(button("Run check")).toBeEnabled());
+    expect(quality.rules.mock.calls.length).toBe(reads + 1);
+    expect(quality.starterRules).toHaveBeenCalledTimes(1);
+  });
+
+  it("R8: with nothing to sort nothing is shown and the rules are not read again", async () => {
+    quality.sortRules.mockResolvedValue({ status: "notNeeded", message: null, sorted: 0 });
+    await open();
+    expect(quality.sortRules).toHaveBeenCalledWith("w", expect.any(String));
+    expect(screen.queryByText(SORTING)).not.toBeInTheDocument();
+    expect(screen.queryByText(/No area yet; checks still run/)).not.toBeInTheDocument();
+    expect(quality.rules).toHaveBeenCalledTimes(1);
+    expect(sortTask()).toEqual([]);
+  });
+
+  it.each([
+    ["failed", "Hakiri was not found."],
+    ["notReady", "Hakiri is not set up."],
+  ])("R8: a %s answer says why and that No area yet stays, and checks can still run", async (status, message) => {
+    await sortingShown();
+    await act(async () => answer({ status, message, sorted: 0 }));
+    expect(screen.getByText(new RegExp(`^${message} These rules show No area yet; checks still run`))).toBeInTheDocument();
+    expect(sortTask()).toMatchObject([{ state: "failed" }]);
+    await waitFor(() => expect(button("Run check")).toBeEnabled());
+  });
+
+  it("R8: a thrown error is said too", async () => {
+    quality.sortRules.mockRejectedValue("Core stopped.");
+    await open();
+    expect(screen.getByText(/^Core stopped\. These rules show No area yet/)).toBeInTheDocument();
+  });
+
+  it("R8: Stop cancels the request", async () => {
+    await sortingShown();
+    act(() => sortTask()[0].cancel?.());
+    expect(tauri.hakiriCancelGenerate).toHaveBeenCalledWith(quality.sortRules.mock.calls[0][1]);
+    await act(async () => answer({ status: "cancelled", message: "Sorting was cancelled.", sorted: 0 }));
+    expect(sortTask()).toMatchObject([{ state: "cancelled" }]);
+  });
+
+  it("R8: closing the tab during sorting cancels it and leaves nothing shown as running", async () => {
+    const view = await sortingShown();
+    view.unmount();
+    expect(tauri.hakiriCancelGenerate).toHaveBeenCalledWith(quality.sortRules.mock.calls[0][1]);
+    expect(sortTask()).toEqual([]);
+    await act(async () => answer({ status: "cancelled", message: null, sorted: 0 }));
+    expect(quality.starterRules).not.toHaveBeenCalled();
+  });
+
+  it("R8: rules are sorted also where no check can run", async () => {
+    quality.availability.mockResolvedValue({ reason: "This workspace holds no code.", included: "" });
+    render(<QualityTab workspaceId="w" workspaceName="Shop" />);
+    await waitFor(() => expect(quality.sortRules).toHaveBeenCalledTimes(1));
+    expect(quality.starterRules).not.toHaveBeenCalled();
   });
 });
 
@@ -650,6 +807,7 @@ describe("quality tab: rules and commit list calls as tasks (R6)", () => {
     fireEvent.click(button("Add rule"));
     type("Rule wording", "No magic numbers!");
     type("Rule check", "A literal number appears.");
+    type("Area (required)", "health");
     fireEvent.click(button("Save rule"));
     act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
     expect(taskRegistry.getSnapshot()).toEqual(

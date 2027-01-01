@@ -21,7 +21,7 @@ describe("trend model", () => {
     const [row] = chartRows([point(1, { health: null, partly: true })], "health");
 
     expect(row).toMatchObject({ high: null, medium: null, low: null, partly: null });
-    expect(areaText(null)).toBe("No rules");
+    expect(areaText(null)).toBe("Not measured");
   });
 
   it("R3: a partly checked point is marked at its highest value and says what was missed", () => {

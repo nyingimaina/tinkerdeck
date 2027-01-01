@@ -4,6 +4,7 @@ import ZestTextbox from "jattac.libs.web.zest-textbox";
 import { qualityApi, type Rule, type RuleInput, type RuleScope, type RulesView } from "../../api/quality";
 import { errorText } from "../../api/tauri";
 import { trackTask } from "../../shared/tasks/trackTask";
+import { AREAS } from "./chartStyle";
 import styles from "./Quality.module.css";
 
 /** The core's limits; it validates again, these only stop typing past them. */
@@ -17,6 +18,8 @@ interface Editing {
   rule: RuleInput;
   /** True once the id was typed, so it is no longer suggested from the wording. */
   idTouched: boolean;
+  /** True once an area was picked, so a shipped rule's area is no longer filled in. */
+  areaTouched: boolean;
 }
 
 const slug = (text: string) =>
@@ -42,6 +45,8 @@ export function RulesEditor({ workspaceId, reloadKey }: Props) {
   const [editing, setEditing] = useState<Editing | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set by a save that had no area picked; the message goes once one is.
+  const [noArea, setNoArea] = useState(false);
   const [confirming, setConfirming] = useState<string | null>(null);
   // Only the newest answer is shown, so a slow load never undoes a later change.
   const latest = useRef(0);
@@ -70,6 +75,10 @@ export function RulesEditor({ workspaceId, reloadKey }: Props) {
     event.preventDefault();
     if (!editing) return;
     const { scope, originalId, rule } = editing;
+    if (!rule.area) {
+      setNoArea(true);
+      return;
+    }
     if (await apply("Saving rules", () => qualityApi.saveRule(scope, workspaceId, originalId, rule))) setEditing(null);
   };
 
@@ -79,12 +88,20 @@ export function RulesEditor({ workspaceId, reloadKey }: Props) {
       const rule = { ...now.rule, ...part };
       const idTouched = now.idTouched || part.id !== undefined;
       if (!idTouched && part.text !== undefined) rule.id = slug(part.text);
-      return { ...now, rule, idTouched };
+      const areaTouched = now.areaTouched || part.area !== undefined;
+      // A new rule that replaces a shipped one starts in that rule's area (R7).
+      if (!areaTouched && now.originalId === null) {
+        const id = rule.id.toLowerCase();
+        rule.area = view?.defaults.find((d) => d.rule.id.toLowerCase() === id)?.rule.area ?? "";
+      }
+      return { ...now, rule, idTouched, areaTouched };
     });
 
   const startNew = () => {
     setProblem(null);
-    setEditing({ scope: "workspace", originalId: null, idTouched: false, rule: { id: "", text: "", severity: "medium", check: "" } });
+    setNoArea(false);
+    const rule = { id: "", text: "", severity: "medium", check: "", area: "" };
+    setEditing({ scope: "workspace", originalId: null, idTouched: false, areaTouched: false, rule });
   };
 
   const own = (scope: RuleScope, rule: Rule, note: string | null) => {
@@ -101,7 +118,9 @@ export function RulesEditor({ workspaceId, reloadKey }: Props) {
             zest={{ buttonStyle: "outline", visualOptions: { size: "sm" } }}
             onClick={() => {
               setProblem(null);
-              setEditing({ scope, originalId: rule.id, idTouched: true, rule: { ...rule } });
+              setNoArea(false);
+              const typed = { ...rule, area: rule.area ?? "" };
+              setEditing({ scope, originalId: rule.id, idTouched: true, areaTouched: true, rule: typed });
             }}
           >
             Edit
@@ -188,6 +207,32 @@ export function RulesEditor({ workspaceId, reloadKey }: Props) {
                 onChange={(e: FieldEvent) => change({ id: e.target.value })}
               />
             </label>
+            <div className={styles.field}>
+              <label className={styles.field}>
+                <span>Area (required)</span>
+                <select
+                  className={styles.select}
+                  value={editing.rule.area}
+                  aria-invalid={noArea && !editing.rule.area}
+                  aria-describedby={noArea && !editing.rule.area ? `area-missing-${workspaceId}` : undefined}
+                  onChange={(e) => change({ area: e.target.value })}
+                >
+                  <option value="" disabled>
+                    Choose an area…
+                  </option>
+                  {AREAS.map((area) => (
+                    <option key={area.value} value={area.value}>
+                      {area.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {noArea && !editing.rule.area && (
+                <span id={`area-missing-${workspaceId}`} className={styles.error} role="alert">
+                  Pick an area: Security, Health or Efficiency.
+                </span>
+              )}
+            </div>
             <label className={styles.field}>
               <span>Severity</span>
               <select className={styles.select} value={editing.rule.severity} onChange={(e) => change({ severity: e.target.value })}>
@@ -282,6 +327,7 @@ function RuleWords({ rule }: { rule: Rule }) {
   return (
     <>
       <span className={`${styles.badge} ${styles[rule.severity]}`}>{rule.severity}</span>
+      <span className={styles.hint}>Area: {AREAS.find((a) => a.value === rule.area)?.label ?? "No area yet"}</span>
       <strong>{rule.text}</strong>
       <span>Judged by: {rule.check}</span>
       <span className={styles.path}>{rule.id}</span>

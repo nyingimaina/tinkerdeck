@@ -4,6 +4,7 @@
 //! Anything else is an error, never a clean result. Hakiri never decides a verdict; the app only
 //! counts the validated findings.
 
+use super::areas::Area;
 use super::rules::{Rule, Severity};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -29,6 +30,9 @@ pub struct Finding {
     pub reason: String,
     /// Hakiri's short suggested fix, on one line, when it sent one.
     pub fix: Option<String>,
+    /// The rule's area when it was checked; `None` for an unknown rule or one with no area yet.
+    #[serde(default)]
+    pub area: Option<Area>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -166,6 +170,7 @@ pub fn parse_findings(
             severity,
             reason: reason.to_string(),
             fix: fix_of(entry.get("fix")),
+            area: rule.and_then(|r| r.area),
         });
     }
     Ok(out)

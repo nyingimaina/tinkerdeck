@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import ZestTabs from "jattac.libs.web.zest-tabs";
-import { qualityApi, type Availability, type StarterResult } from "../../api/quality";
+import { qualityApi, type Availability, type SortResult, type StarterResult } from "../../api/quality";
+import { withTaskProgress } from "../../api/tasks";
 import { api, errorText } from "../../api/tauri";
 import { taskRegistry, type TaskHandle } from "../../shared/tasks/taskRegistry";
 import { holdCheckRun } from "./checkRuns";
@@ -31,6 +32,9 @@ function endWriting(task: TaskHandle, status: StarterResult["status"], notice: s
   else task.failed(notice ?? "Workspace rules were not written.");
 }
 
+const STILL_UNSORTED =
+  " These rules show No area yet; checks still run. Sorting is tried again the next time you open this tab.";
+
 interface Props {
   workspaceId: string;
   workspaceName: string;
@@ -55,6 +59,9 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
   const [problem, setProblem] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [sorting, setSorting] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const [sortNotice, setSortNotice] = useState<string | null>(null);
   const [saved, setSaved] = useState(0);
   const started = useRef(false);
   const mounted = useRef(true);
@@ -76,7 +83,50 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
   // A check outlives this screen; its result is kept only while the tab is open (A4).
   useEffect(() => holdCheckRun(workspaceId), [workspaceId]);
 
-  // Once per open: can a check run here, and if so does the workspace still need starting rules?
+  /**
+   * Give the rules with no area one (R8). The core reports progress only when there is something to
+   * ask, so with nothing to sort nothing is shown.
+   */
+  const sortRules = async () => {
+    const id = newRequestId();
+    requestRef.current = id;
+    let task: TaskHandle | null = null;
+    const begin = () => {
+      if (task || !mounted.current) return;
+      setSorting(true);
+      task = taskRegistry.start({
+        key: `sort:${workspaceId}`,
+        label: "Sorting rules into areas",
+        workspaceId,
+        cancel: () => {
+          task?.say("Stopping…");
+          void api.hakiriCancelGenerate(id).catch(() => {});
+        },
+      });
+      taskRef.current = task;
+    };
+    let result: SortResult;
+    try {
+      result = await withTaskProgress(id, begin, () => qualityApi.sortRules(workspaceId, id));
+    } catch (e) {
+      result = { status: "failed", message: errorText(e), sorted: 0 };
+    }
+    if (!mounted.current) return;
+    requestRef.current = null;
+    setSorting(false);
+    if (result.sorted > 0) setSaved((n) => n + 1);
+    const done = result.status === "sorted" || result.status === "notNeeded";
+    const message = done ? null : `${result.message ?? "The rules were not sorted."}${STILL_UNSORTED}`;
+    setSortNotice(message);
+    // The handle is set inside a callback, which the compiler cannot follow.
+    const started = task as TaskHandle | null;
+    if (done) started?.done();
+    else if (result.status === "cancelled") started?.cancelled();
+    else started?.failed(message ?? "The rules were not sorted.");
+  };
+
+  // Once per open: can a check run here, are there rules to sort, and does the workspace still need
+  // starting rules?
   useEffect(() => {
     if (started.current) return;
     started.current = true;
@@ -90,6 +140,12 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
       }
       if (!mounted.current) return;
       setAvailability(found);
+      // Run check is held from the same render until the starting rules take over, so it is never
+      // offered while rules may be being sorted. Rules are sorted whether or not a check can run.
+      setAsking(true);
+      await sortRules();
+      if (!mounted.current) return;
+      setAsking(false);
       if (found.reason) return;
       const id = newRequestId();
       requestRef.current = id;
@@ -144,6 +200,8 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
       />
       {writing && <p role="status">Preparing this workspace's rules…</p>}
       {notice && <p role="status">{notice}</p>}
+      {sorting && <p role="status">Sorting your rules into areas…</p>}
+      {sortNotice && <p role="status">{sortNotice}</p>}
 
       <div role="tabpanel" aria-label="Check" hidden={view !== "check"}>
         {problem && (
@@ -159,7 +217,7 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
             workspaceName={workspaceName}
             active={active && view === "check"}
             included={availability.included}
-            waiting={writing}
+            waiting={writing || asking}
           />
         )}
       </div>

@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "SEC-1",
+      "status": "fixed",
+      "evidence": "The inferred prune is gone: record, page, report and trends delete no workspace folders. History is removed only by save_forgetting_removed (src-tauri/src/features/quality/history.rs:228), which deletes ids listed before a save and absent after it. A refused (locked) save leaves the list unchanged, and ids missing from a .bak-recovered config are never in the 'before' list. It is wired to the window's save_workspaces by forget_removed (history_commands.rs:25, lib.rs:363), so removing even the last workspace deletes at once. The other set_workspaces caller (engine.rs:496, add) only appends. Tests r2_saving_a_removal_deletes_that_workspaces_history_at_once and r1_r2_a_config_recovered_from_its_backup_deletes_no_history (src-tauri/tests/quality_history.rs:322 and 343) cover both cases; they were read, not run."
+    }
+  ]
+}

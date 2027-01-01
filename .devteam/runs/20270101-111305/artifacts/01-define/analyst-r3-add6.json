@@ -1,0 +1,262 @@
+{
+  "summary": "This is revision 1 of 3 of a larger feature (R1 to R4). Tinkerdeck\u0027s Quality tab keeps each workspace\u0027s check results, so they survive closing the tab and restarting the app. The developer, who may be a novice, sees three cards (Security, Health, Efficiency) with a plain rating and counts, a trend graph for each drawn from whole-project checks, and a paged history of past reports. Every rule gets one of those three areas: built-in rules come sorted, the developer picks the area for their own rules, and the AI sorts the rules that already exist once. Charts and summary numbers come first; lists of findings and files come after.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Every quality check that finishes with a report is saved for its workspace and is still shown after the Quality tab is closed or the app is restarted. This covers all three types: uncommitted changes, changes since a commit, and whole project. (Core saves; window shows. New saved file location on the user\u0027s machine.)",
+      "acceptance": [
+        "Run a check, close the workspace\u0027s Quality tab and open it again: the latest saved check\u0027s report is shown, with its type and date and time",
+        "Run a check, restart the app and open the Quality tab: the same report is shown",
+        "Start a check, close the Quality tab while it runs, wait for it to finish and reopen the tab: its report is there",
+        "Check results of one workspace never appear in another"
+      ],
+      "rationale": "Results are held only in memory today, so they are lost and no trend can be drawn.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A check that failed outright, was stopped before anything was checked, was not ready, found nothing to check, or is waiting on the secrets question adds no history entry",
+        "A check that was stopped, or had a batch fail or not run, after some files were checked is saved and labelled \u0027Stopped\u0027 or \u0027Some parts failed\u0027",
+        "Closing the app while a check runs saves nothing for that check and leaves earlier history intact",
+        "Removing a workspace while its check runs saves nothing for it",
+        "Checks of two workspaces that finish at the same moment are both saved",
+        "Reopening the tab while a check is still running shows it as running, as today, and does not start a second one"
+      ],
+      "pitfalls": [
+        "Saving must not alter or lose the saved quality rules",
+        "Each finished check is saved exactly once, however many times the tab is opened or closed"
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "saved check",
+          "attribute": "survives app restart",
+          "op": "must",
+          "value": "yes",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "History per workspace is bounded: full reports (findings and files) for the newest 100 checks, and summaries for up to 1,000 checks, counting all check types together. A summary holds date and time, type of check (with the commit for \u0027since\u0027), counts by area and severity, number of rules per area, which rules were in force with their area and severity, whether the run was partly checked, stopped or had failures, and a short statement of what was not checked.",
+      "acceptance": [
+        "With 101 saved checks, the oldest shows summary numbers but no findings or files",
+        "With 1,001 checks run, 1,000 are listed and the oldest is gone",
+        "A newly finished check adds an entry and does not replace an earlier one",
+        "History starts empty on first use of this feature"
+      ],
+      "rationale": "Trends need many past results, but the app must not grow without limit on the user\u0027s disk.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Removing a workspace removes its saved history",
+        "A summary keeps everything the graphs, cards and history list need after its full report is dropped",
+        "The statement of what was not checked stays short even when thousands of files were missed"
+      ],
+      "pitfalls": [
+        "Saved history must hold no file contents beyond what the report already shows",
+        "Trimming old entries must not remove or damage newer ones"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "full reports per workspace",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "100",
+          "unit": "checks",
+          "scope": ""
+        },
+        {
+          "subject": "summaries per workspace",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "1000",
+          "unit": "checks",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "The developer sees one trend graph each for Security, Health and Efficiency, plotting the number of findings in that area, split by severity, for each saved whole-project check that was neither stopped nor had a failed or unrun part. A partly checked run (a file too big to send whole, or the file limit reached) is plotted, visibly marked, with what was missed stated.",
+      "acceptance": [
+        "With three whole-project checks, each of the three graphs shows three points in date order with their counts",
+        "A check of uncommitted changes, or of changes since a commit, adds no point",
+        "A stopped whole-project check, or one with a failed part, adds no point but is listed in history",
+        "A partly checked point looks different by shape or label, not colour alone, and pointing at or focusing it states what was not checked",
+        "With no qualifying check the graphs\u0027 place says to run a whole-project check; with one it shows the single point and says a second check is needed to see a trend"
+      ],
+      "rationale": "The developer wants to see whether the code base is improving. Only whole-project checks are comparable with each other.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A check in which an area had no rules leaves a gap in that graph, never a zero",
+        "Graphs include checks made before the last restart, including those whose full report has been dropped",
+        "With 1,000 points the graphs stay readable and responsive on a narrow window",
+        "Several checks on the same day stay separate points, told apart by time"
+      ],
+      "pitfalls": [
+        "A lower count caused by files not being checked must not look like an unmarked improvement"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-002",
+        "USR-006",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "trend graphs",
+          "attribute": "check type plotted",
+          "op": "equals",
+          "value": "whole project",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "stopped or failed runs",
+          "attribute": "shown on trend graphs",
+          "op": "must-not",
+          "value": "yes",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The developer can page through a history of the workspace\u0027s past checks, newest first, 20 per page, and open any one to see its report. Each row shows date and time, type of check, rating, counts by severity, and whether it was partly checked, stopped or had failures.",
+      "acceptance": [
+        "With 45 saved checks there are three pages; moving between them shows 20, 20 and 5 rows, newest first",
+        "Opening a row shows that check\u0027s report, and going back returns to the same page",
+        "With no saved check the history says none has been saved yet",
+        "While history is loading the screen says so",
+        "Paging and opening a report work by keyboard and touch"
+      ],
+      "rationale": "The developer wants to go back over earlier checks, not only the latest.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A check that finishes while the history is open appears without leaving and reopening the tab, and does not replace a report the developer is reading",
+        "Opening an entry that has since been trimmed says it is no longer kept",
+        "Exactly 20 checks make one page with no empty second page"
+      ],
+      "pitfalls": [
+        "Showing a page must not require loading every full report"
+      ],
+      "rules": [
+        "USR-001",
+        "USR-002",
+        "USR-005",
+        "USR-006",
+        "TAU-012",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "history page",
+          "attribute": "size",
+          "op": "equals",
+          "value": "20",
+          "unit": "checks",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "Give the built-in rules their area. Without knowing which built-in rule is about security, health or efficiency, the three graphs would have nothing to draw.",
+      "acceptance": [
+        "Every built-in rule belongs to exactly one of Security, Health or Efficiency",
+        "A finding from a built-in rule is counted on that area\u0027s graph"
+      ],
+      "rationale": "Without knowing which built-in rule is about security, health or efficiency, the three graphs would have nothing to draw.",
+      "derivedFrom": "R3",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Never write over history that cannot be read. A damaged history file must not be silently replaced by an empty one.",
+      "acceptance": [
+        "After a check with a damaged history index, the damaged file is byte for byte unchanged",
+        "The history and trend screens show an error, not \u0027no checks\u0027, when the index cannot be read"
+      ],
+      "rationale": "A damaged history file must not be silently replaced by an empty one.",
+      "derivedFrom": "R2",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "Say which findings are on no graph. Findings from your own rules have no area yet, so the graphs must say they leave them out.",
+      "acceptance": [
+        "When the newest plotted check has findings from rules with no area, the Trends view states how many are not on any graph"
+      ],
+      "rationale": "Findings from your own rules have no area yet, so the graphs must say they leave them out.",
+      "derivedFrom": "R3",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A4",
+      "text": "Add the approved responsive table package. Your house rules require this table component, and it is not installed yet.",
+      "acceptance": [
+        "The history list uses jattac.libs.web.responsive-table and is readable on a narrow window"
+      ],
+      "rationale": "Your house rules require this table component, and it is not installed yet.",
+      "derivedFrom": "R4",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A5",
+      "text": "Pin down today\u0027s behaviour before changing it. Your house rules require tests of existing behaviour before adding to code that is already released.",
+      "acceptance": [
+        "Tests describing the current check result and Check view pass before and after the change"
+      ],
+      "rationale": "Your house rules require tests of existing behaviour before adding to code that is already released.",
+      "derivedFrom": "R1",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A6",
+      "text": "Show the graphs 50 checks at a time. A thousand points on a narrow window cannot be read, so you step back and forward through them.",
+      "acceptance": [
+        "With 120 plotted checks the graphs show the newest 50, and Earlier and Later buttons reach all of them by keyboard and touch",
+        "With 50 or fewer plotted checks no such buttons are shown"
+      ],
+      "rationale": "A thousand points on a narrow window cannot be read, so you step back and forward through them.",
+      "derivedFrom": "R3",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

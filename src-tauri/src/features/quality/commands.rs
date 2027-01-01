@@ -4,15 +4,17 @@
 //! workspace by id; its folder always comes from the saved config, so it cannot point a check at
 //! another folder.
 
+use super::history::{self, Finished};
 use super::range::{self, Mode};
 use super::rules::{self, Rule, RuleInput};
 use super::store::{self, RuleStore};
-use super::{run_check_with_progress, stack, starter, CheckArgs, CheckResult};
+use super::{run_check_recorded, stack, starter, CheckArgs, CheckResult};
 use crate::commands::AppState;
 use crate::features::hakiri::diff::Snapshot;
 use crate::features::hakiri::settings::HakiriLocationStore;
 use crate::features::hakiri::sidecar::Spawner;
 use crate::features::hakiri::{resolve, session};
+use crate::logger;
 use crate::shared::progress::emit_progress;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -197,7 +199,7 @@ fn workspace_of(state: &AppState, workspace_id: &str) -> Result<(PathBuf, Vec<St
     ))
 }
 
-fn known_ids(state: &AppState) -> Vec<String> {
+pub(super) fn known_ids(state: &AppState) -> Vec<String> {
     let config = state.config.lock();
     config
         .config()
@@ -315,6 +317,29 @@ pub async fn quality_availability(
         .map_err(|e| format!("The workspace could not be read: {e}"))?
 }
 
+/// Run a check and save it to the workspace's history before handing it back (R1), so saving does
+/// not depend on any window. The configured ids are read after the check, so a workspace removed
+/// while it ran gets nothing saved. A history that cannot be written never changes the result.
+pub fn check_and_record(
+    args: &CheckArgs<'_>,
+    config_dir: &Path,
+    workspace_id: &str,
+    known_ids: impl FnOnce() -> Vec<String>,
+    progress: &dyn Fn(usize, usize),
+) -> CheckResult {
+    let (result, facts) = run_check_recorded(args, progress);
+    let finished = Finished {
+        mode: args.mode,
+        result: &result,
+        facts: &facts,
+        rules: args.rules,
+    };
+    if let Err(e) = history::record(config_dir, known_ids, workspace_id, &finished) {
+        logger::log(&format!("quality history not saved: {e}"));
+    }
+    result
+}
+
 /// Run one check on a workspace. `mode` is `uncommitted`, `since` (with `commit`) or `baseline`.
 /// Emits `task-progress` as batches finish (A2).
 #[tauri::command]
@@ -354,9 +379,13 @@ pub async fn quality_run_check(
             model: model.as_deref(),
             spawner: &spawner,
         };
-        run_check_with_progress(&args, &|done, total| {
-            emit_progress(&app, &request_id, done, total)
-        })
+        check_and_record(
+            &args,
+            &state.config_dir,
+            &workspace_id,
+            || known_ids(&state),
+            &|done, total| emit_progress(&app, &request_id, done, total),
+        )
     })
     .await
     .map_err(|e| format!("The check could not run: {e}"))

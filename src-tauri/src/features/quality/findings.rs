@@ -5,7 +5,7 @@
 //! counts the validated findings.
 
 use super::rules::{Rule, Severity};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 /// Longest reason, in words.
@@ -15,7 +15,7 @@ const HEDGE_WORDS: [&str; 2] = ["consider", "might"];
 /// Longest suggested fix kept, in characters.
 pub const MAX_FIX_CHARS: usize = 200;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Finding {
     pub rule_id: String,
@@ -31,21 +31,28 @@ pub struct Finding {
     pub fix: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Counts {
     pub high: u32,
     pub medium: u32,
     pub low: u32,
 }
 
+impl Counts {
+    /// Count one finding of `severity`.
+    pub fn add(&mut self, severity: Severity) {
+        match severity {
+            Severity::High => self.high += 1,
+            Severity::Medium => self.medium += 1,
+            Severity::Low => self.low += 1,
+        }
+    }
+}
+
 pub fn count(findings: &[Finding]) -> Counts {
     let mut counts = Counts::default();
     for finding in findings {
-        match finding.severity {
-            Severity::High => counts.high += 1,
-            Severity::Medium => counts.medium += 1,
-            Severity::Low => counts.low += 1,
-        }
+        counts.add(finding.severity);
     }
     counts
 }

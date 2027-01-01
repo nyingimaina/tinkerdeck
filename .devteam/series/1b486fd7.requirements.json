@@ -1,0 +1,627 @@
+{
+  "summary": "Tinkerdeck\u0027s Quality tab keeps each workspace\u0027s check results, so they survive closing the tab and restarting the app. The developer, who may be a novice, sees three cards (Security, Health, Efficiency) with a plain rating and counts, a trend graph for each drawn from whole-project checks, and a paged history of past reports. Every rule gets one of those three areas: built-in rules come sorted, the developer picks the area for their own rules, and the AI sorts the rules that already exist once. Charts and summary numbers come first; lists of findings and files come after.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "Every quality check that finishes with a report is saved for its workspace and is still shown after the Quality tab is closed or the app is restarted. This covers all three types: uncommitted changes, changes since a commit, and whole project. (Core saves; window shows. New saved file location on the user\u0027s machine.)",
+      "acceptance": [
+        "Run a check, close the workspace\u0027s Quality tab and open it again: the latest saved check\u0027s report is shown, with its type and date and time",
+        "Run a check, restart the app and open the Quality tab: the same report is shown",
+        "Start a check, close the Quality tab while it runs, wait for it to finish and reopen the tab: its report is there",
+        "Check results of one workspace never appear in another"
+      ],
+      "rationale": "Results are held only in memory today, so they are lost and no trend can be drawn.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A check that failed outright, was stopped before anything was checked, was not ready, found nothing to check, or is waiting on the secrets question adds no history entry",
+        "A check that was stopped, or had a batch fail or not run, after some files were checked is saved and labelled \u0027Stopped\u0027 or \u0027Some parts failed\u0027",
+        "Closing the app while a check runs saves nothing for that check and leaves earlier history intact",
+        "Removing a workspace while its check runs saves nothing for it",
+        "Checks of two workspaces that finish at the same moment are both saved",
+        "Reopening the tab while a check is still running shows it as running, as today, and does not start a second one"
+      ],
+      "pitfalls": [
+        "Saving must not alter or lose the saved quality rules",
+        "Each finished check is saved exactly once, however many times the tab is opened or closed"
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "saved check",
+          "attribute": "survives app restart",
+          "op": "must",
+          "value": "yes",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "History per workspace is bounded: full reports (findings and files) for the newest 100 checks, and summaries for up to 1,000 checks, counting all check types together. A summary holds date and time, type of check (with the commit for \u0027since\u0027), counts by area and severity, number of rules per area, which rules were in force with their area and severity, whether the run was partly checked, stopped or had failures, and a short statement of what was not checked.",
+      "acceptance": [
+        "With 101 saved checks, the oldest shows summary numbers but no findings or files",
+        "With 1,001 checks run, 1,000 are listed and the oldest is gone",
+        "A newly finished check adds an entry and does not replace an earlier one",
+        "History starts empty on first use of this feature"
+      ],
+      "rationale": "Trends need many past results, but the app must not grow without limit on the user\u0027s disk.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Removing a workspace removes its saved history",
+        "A summary keeps everything the graphs, cards and history list need after its full report is dropped",
+        "The statement of what was not checked stays short even when thousands of files were missed"
+      ],
+      "pitfalls": [
+        "Saved history must hold no file contents beyond what the report already shows",
+        "Trimming old entries must not remove or damage newer ones"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003"
+      ],
+      "facts": [
+        {
+          "subject": "full reports per workspace",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "100",
+          "unit": "checks",
+          "scope": ""
+        },
+        {
+          "subject": "summaries per workspace",
+          "attribute": "count",
+          "op": "at-most",
+          "value": "1000",
+          "unit": "checks",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "The developer sees one trend graph each for Security, Health and Efficiency, plotting the number of findings in that area, split by severity, for each saved whole-project check that was neither stopped nor had a failed or unrun part. A partly checked run (a file too big to send whole, or the file limit reached) is plotted, visibly marked, with what was missed stated.",
+      "acceptance": [
+        "With three whole-project checks, each of the three graphs shows three points in date order with their counts",
+        "A check of uncommitted changes, or of changes since a commit, adds no point",
+        "A stopped whole-project check, or one with a failed part, adds no point but is listed in history",
+        "A partly checked point looks different by shape or label, not colour alone, and pointing at or focusing it states what was not checked",
+        "With no qualifying check the graphs\u0027 place says to run a whole-project check; with one it shows the single point and says a second check is needed to see a trend"
+      ],
+      "rationale": "The developer wants to see whether the code base is improving. Only whole-project checks are comparable with each other.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A check in which an area had no rules leaves a gap in that graph, never a zero",
+        "Graphs include checks made before the last restart, including those whose full report has been dropped",
+        "With 1,000 points the graphs stay readable and responsive on a narrow window",
+        "Several checks on the same day stay separate points, told apart by time"
+      ],
+      "pitfalls": [
+        "A lower count caused by files not being checked must not look like an unmarked improvement"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-002",
+        "USR-006",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "trend graphs",
+          "attribute": "check type plotted",
+          "op": "equals",
+          "value": "whole project",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "stopped or failed runs",
+          "attribute": "shown on trend graphs",
+          "op": "must-not",
+          "value": "yes",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The developer can page through a history of the workspace\u0027s past checks, newest first, 20 per page, and open any one to see its report. Each row shows date and time, type of check, rating, counts by severity, and whether it was partly checked, stopped or had failures.",
+      "acceptance": [
+        "With 45 saved checks there are three pages; moving between them shows 20, 20 and 5 rows, newest first",
+        "Opening a row shows that check\u0027s report, and going back returns to the same page",
+        "With no saved check the history says none has been saved yet",
+        "While history is loading the screen says so",
+        "Paging and opening a report work by keyboard and touch"
+      ],
+      "rationale": "The developer wants to go back over earlier checks, not only the latest.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A check that finishes while the history is open appears without leaving and reopening the tab, and does not replace a report the developer is reading",
+        "Opening an entry that has since been trimmed says it is no longer kept",
+        "Exactly 20 checks make one page with no empty second page"
+      ],
+      "pitfalls": [
+        "Showing a page must not require loading every full report"
+      ],
+      "rules": [
+        "USR-001",
+        "USR-002",
+        "USR-005",
+        "USR-006",
+        "TAU-012",
+        "PERF-001"
+      ],
+      "facts": [
+        {
+          "subject": "history page",
+          "attribute": "size",
+          "op": "equals",
+          "value": "20",
+          "unit": "checks",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R5",
+      "text": "Quality results lead with summary numbers and charts for Security, Health and Efficiency; findings and then checked files come below. A saved report shows its numbers per area and its charts first. A report whose full detail is no longer kept shows the numbers and charts and says the findings and files are no longer stored.",
+      "acceptance": [
+        "Opening a report shows the per-area numbers and charts above any finding or file list",
+        "A report with hundreds of files still shows its numbers and charts first",
+        "Opening a check older than the newest 100 shows its numbers and charts and the message that findings and files are no longer kept, with no empty lists or errors",
+        "Selecting a chart segment or finding in a saved full report shows the same detail as for a freshly run check"
+      ],
+      "rationale": "A novice should grasp the state of the code without reading a list of files.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A report with zero findings shows zeros and its rating, not blank charts",
+        "A saved finding whose rule has since been deleted or reworded is still shown as it was when checked"
+      ],
+      "pitfalls": [
+        "A saved report must not be recalculated with today\u0027s rules"
+      ],
+      "rules": [
+        "USR-002",
+        "USR-005",
+        "USR-006",
+        "TAU-012",
+        "USR-003"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R6",
+      "text": "Ratings use the words Good, Needs attention and Blocking, both for a whole check and for each area. Blocking: at least one high-severity finding. Needs attention: only medium or low findings. Good: no findings, worded \u0027Good in the part checked\u0027 if not everything was checked. Not measured (areas): the area had no rules, or there is no qualifying whole-project check. The word \u0027Clean\u0027 is replaced by \u0027Good\u0027 everywhere.",
+      "acceptance": [
+        "An area with one high and many low findings reads Blocking",
+        "An area with only medium or low findings reads Needs attention",
+        "A checked area with rules and no findings reads Good",
+        "A partly checked run with no findings in an area reads \u0027Good in the part checked\u0027",
+        "An area with no rules reads Not measured and shows no zero that could pass for a result",
+        "The word \u0027Clean\u0027 appears on no screen as a rating"
+      ],
+      "rationale": "The developer chose these words, and the screens must agree with each other.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A finding that belongs to no area counts towards the whole check\u0027s rating but towards no area\u0027s",
+        "A rating is always given in words, not by colour alone"
+      ],
+      "pitfalls": [
+        "Zero findings with zero rules must never read as Good"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "rating words",
+          "attribute": "allowed values",
+          "op": "one-of",
+          "value": "Good, Good in the part checked, Needs attention, Blocking, Not measured",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "area with no rules",
+          "attribute": "rating",
+          "op": "equals",
+          "value": "Not measured",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R7",
+      "text": "Every rule has one area: Security, Health or Efficiency (performance problems in the developer\u0027s code). Built-in rules come sorted and cannot be changed: Security = no-hardcoded-secrets, no-injection; Efficiency = no-unbounded-work, no-unreleased-resources, small-server-limits; Health = no-swallowed-errors, no-debug-leftovers, no-duplicated-code. The developer must pick an area when adding a rule and can change the area of any of their own rules.",
+      "acceptance": [
+        "The rules screen shows the area of every rule, including built-in ones",
+        "Saving a new rule without an area shows a message next to the area field and saves nothing",
+        "Changing an own rule\u0027s area is still in effect after a restart, and the next check counts its findings under the new area",
+        "Rules the AI writes for a project arrive with an area"
+      ],
+      "rationale": "Without an area, findings cannot be split into the three cards and graphs.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A user rule that replaces a built-in rule starts with the built-in\u0027s area filled in, and counts under whatever area the developer leaves it with",
+        "An AI-written rule with a missing or unknown area is kept and treated as \u0027No area yet\u0027",
+        "Rules saved before this feature load without being reported as unreadable or being lost",
+        "Changing an area does not change saved results of earlier checks"
+      ],
+      "pitfalls": [
+        "Adding areas must not cause AI-written rules to be generated a second time",
+        "Switched-off built-in rules stay switched off"
+      ],
+      "rules": [
+        "USR-001",
+        "USR-004",
+        "USR-005",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "rule area",
+          "attribute": "allowed values",
+          "op": "one-of",
+          "value": "Security, Health, Efficiency",
+          "unit": "",
+          "scope": ""
+        },
+        {
+          "subject": "area of a new rule typed by the developer",
+          "attribute": "required",
+          "op": "must",
+          "value": "yes",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R8",
+      "text": "Rules that already exist without an area (the developer\u0027s own, and AI-suggested ones, both global and per workspace) are sorted into areas by the AI once. The developer can change any result. Until sorting succeeds they show as \u0027No area yet\u0027.",
+      "acceptance": [
+        "Opening the Quality tab with unsorted rules shows that they are being sorted, and afterwards each shows an area",
+        "Once sorted, reopening the tab or restarting the app does not sort them again",
+        "If the AI is not available or answers badly, the rules show \u0027No area yet\u0027, a message says why, checks can still be run, and sorting is tried again the next time the tab is opened",
+        "The developer can set the area of a \u0027No area yet\u0027 rule by hand"
+      ],
+      "rationale": "The developer chose this so the cards are meaningful without extra work.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "An area the developer picked is never overwritten by sorting, even if picked while sorting was running",
+        "A partial answer sorts the rules it covers and leaves the rest for the next try",
+        "Closing the tab during sorting leaves nothing shown as running and no half-written rules"
+      ],
+      "pitfalls": [
+        "Sorting changes only a rule\u0027s area, never its wording, severity or check",
+        "With nothing to sort, no AI request is made"
+      ],
+      "rules": [
+        "PERF-001",
+        "USR-003",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "AI sorting",
+          "attribute": "overwrite a developer\u0027s chosen area",
+          "op": "must-not",
+          "value": "yes",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R9",
+      "text": "The Quality tab has an overview with three cards, Security, Health and Efficiency, based on the latest whole-project check that was neither stopped nor had a failed part. Each card shows its rating (R6), counts of high, medium and low findings, the change in total since the qualifying check before it (for example \u00273 fewer\u0027), how many rules it was checked against, how old the check is, and one plain sentence saying what the area means.",
+      "acceptance": [
+        "After a whole-project check the three cards show rating, counts, rule count and age, for example \u0027Checked 3 days ago against 2 rules\u0027",
+        "After a second check with three fewer security findings the Security card says \u00273 fewer\u0027; equal totals say \u0027No change\u0027",
+        "After only one check the card says there is no earlier check to compare with",
+        "With no whole-project check every card reads Not measured and says how to run one",
+        "Running only an uncommitted-changes check leaves the cards unchanged"
+      ],
+      "rationale": "This is the at-a-glance answer a novice needs: how secure, healthy and efficient is my code.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If the rules differ between the two compared checks, or either was partly checked, the card says so next to the change",
+        "If the latest whole-project check was stopped or had failures, the cards keep the earlier qualifying one and say that the newer one is not counted",
+        "If findings of that check belong to no area, the overview states how many are not counted on any card",
+        "A new whole-project check updates the cards without reopening the tab"
+      ],
+      "pitfalls": [
+        "A card must not present an old check as if it described the code as it is now"
+      ],
+      "rules": [
+        "USR-002",
+        "USR-005",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "overview cards",
+          "attribute": "check type used",
+          "op": "equals",
+          "value": "whole project",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Each trend graph marks a point where, compared with the previous point, a rule affecting that area was added, removed, switched on or off, moved to or from the area, or given a different severity.",
+      "acceptance": [
+        "Add a Security rule and run a whole-project check: the Security graph marks that point as \u0027Rules changed\u0027, and the Health and Efficiency graphs do not",
+        "Pointing at or focusing the mark says which rules were added, removed or changed",
+        "Running again with the same rules adds no mark"
+      ],
+      "rationale": "Counts can change without the code changing, and the developer must be able to tell.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Changing only a rule\u0027s wording or check adds no mark",
+        "Several rule changes between two checks give one mark listing them",
+        "The first point has no mark"
+      ],
+      "pitfalls": [
+        "The mark must be recognisable without relying on colour"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R11",
+      "text": "If saved history cannot be written or read, the developer is told, checks still run and show their results, and the unreadable saved data is not overwritten.",
+      "acceptance": [
+        "If saving a finished check fails, its report is still shown with a message that it was not saved",
+        "If saved history is damaged, the overview and history say it could not be read, not that there are no checks",
+        "Running a check with damaged history leaves the damaged data as it was and says the result was not saved"
+      ],
+      "rationale": "A silent loss would look like an empty or improved history.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A save interrupted by closing the app leaves the previously saved history readable",
+        "Damaged history in one workspace does not stop the developer using checks or rules"
+      ],
+      "pitfalls": [
+        "A failed save must not leave a half-written entry"
+      ],
+      "rules": [
+        "USR-003",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "unreadable saved history",
+          "attribute": "overwritten",
+          "op": "must-not",
+          "value": "yes",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "A1",
+      "text": "Give the built-in rules their area. Without knowing which built-in rule is about security, health or efficiency, the three graphs would have nothing to draw.",
+      "acceptance": [
+        "Every built-in rule belongs to exactly one of Security, Health or Efficiency",
+        "A finding from a built-in rule is counted on that area\u0027s graph"
+      ],
+      "rationale": "Without knowing which built-in rule is about security, health or efficiency, the three graphs would have nothing to draw.",
+      "derivedFrom": "R3",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "Never write over history that cannot be read. A damaged history file must not be silently replaced by an empty one.",
+      "acceptance": [
+        "After a check with a damaged history index, the damaged file is byte for byte unchanged",
+        "The history and trend screens show an error, not \u0027no checks\u0027, when the index cannot be read"
+      ],
+      "rationale": "A damaged history file must not be silently replaced by an empty one.",
+      "derivedFrom": "R2",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A3",
+      "text": "Say which findings are on no graph. Findings from your own rules have no area yet, so the graphs must say they leave them out.",
+      "acceptance": [
+        "When the newest plotted check has findings from rules with no area, the Trends view states how many are not on any graph"
+      ],
+      "rationale": "Findings from your own rules have no area yet, so the graphs must say they leave them out.",
+      "derivedFrom": "R3",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A4",
+      "text": "Add the approved responsive table package. Your house rules require this table component, and it is not installed yet.",
+      "acceptance": [
+        "The history list uses jattac.libs.web.responsive-table and is readable on a narrow window"
+      ],
+      "rationale": "Your house rules require this table component, and it is not installed yet.",
+      "derivedFrom": "R4",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A5",
+      "text": "Pin down today\u0027s behaviour before changing it. Your house rules require tests of existing behaviour before adding to code that is already released.",
+      "acceptance": [
+        "Tests describing the current check result and Check view pass before and after the change"
+      ],
+      "rationale": "Your house rules require tests of existing behaviour before adding to code that is already released.",
+      "derivedFrom": "R1",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A6",
+      "text": "Show the graphs 50 checks at a time. A thousand points on a narrow window cannot be read, so you step back and forward through them.",
+      "acceptance": [
+        "With 120 plotted checks the graphs show the newest 50, and Earlier and Later buttons reach all of them by keyboard and touch",
+        "With 50 or fewer plotted checks no such buttons are shown"
+      ],
+      "rationale": "A thousand points on a narrow window cannot be read, so you step back and forward through them.",
+      "derivedFrom": "R3",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [
+    {
+      "topic": "users",
+      "status": "answered",
+      "note": "The single developer using the app on their own machine, who may be a novice."
+    },
+    {
+      "topic": "data",
+      "status": "answered",
+      "note": "Saved content and retention are described in the request; the AI sorts existing rules into areas once and the developer can change them."
+    },
+    {
+      "topic": "permissions",
+      "status": "not-applicable",
+      "note": "A single-user desktop app; history belongs to the workspace on that machine."
+    },
+    {
+      "topic": "validation",
+      "status": "answered",
+      "note": "A rule\u0027s area is one of three choices and is required for new rules; existing rule checks stay as they are."
+    },
+    {
+      "topic": "states",
+      "status": "answered",
+      "note": "Not measured, partly checked, summary-only and empty history are described in the request; loading and failed-save follow the house rules."
+    },
+    {
+      "topic": "duplicates",
+      "status": "not-applicable",
+      "note": "Only one check per workspace runs at a time, and each finished check is its own history entry."
+    },
+    {
+      "topic": "volume",
+      "status": "answered",
+      "note": "100 full reports and 1,000 summaries per workspace, shown a page at a time."
+    },
+    {
+      "topic": "deletion",
+      "status": "assumed",
+      "note": "Old entries are trimmed by the agreed limits; a removed workspace\u0027s history is removed."
+    },
+    {
+      "topic": "privacy",
+      "status": "not-applicable",
+      "note": "Results about the developer\u0027s own code stay on their machine; no personal data is added."
+    },
+    {
+      "topic": "quality",
+      "status": "assumed",
+      "note": "Keyboard use, accessible names, no colour-only signals, and screens within 1 second at full history."
+    }
+  ],
+  "assumptions": [
+    "Built-in rules (there are now eight, not six): Security = no-hardcoded-secrets, no-injection; Efficiency = no-unbounded-work, no-unreleased-resources, small-server-limits; Health = no-swallowed-errors, no-debug-leftovers, no-duplicated-code.",
+    "A rule you type yourself needs an area before it can be saved, with none pre-picked unless it replaces a built-in rule.",
+    "Graphs also mark a rule being switched on or off, moved between areas or given a different severity, but not a change of wording alone.",
+    "Saved results keep the areas and severities they had when checked; changing a rule later does not rewrite history.",
+    "Checks that produced no report (failed, stopped before anything was checked, nothing to check) are not saved.",
+    "The cards use the same whole-project checks as the graphs, so a stopped or partly failed run does not change them.",
+    "History shows 20 checks per page.",
+    "Removing a workspace also removes its saved history; there is no other way to delete history.",
+    "Screens follow the existing house rules for accessibility and low resource use, and appear within 1 second with a full history."
+  ],
+  "roles": [
+    "Developer (the single user of the app on their own machine, possibly a novice): runs quality checks, reads ratings, graphs and past reports, and manages rules"
+  ],
+  "outOfScope": [
+    "Scheduled or automatic checks",
+    "Rebuilding results of checks run before this feature",
+    "Measuring or reducing run-to-run differences in the AI\u0027s findings",
+    "Measuring how long a check takes",
+    "Deleting, exporting, searching or filtering history entries",
+    "Areas beyond Security, Health and Efficiency"
+  ],
+  "nonFunctional": [
+    {
+      "area": "performance",
+      "statement": "With 1,000 saved summaries and 100 full reports in a workspace, the overview, graphs and a history page appear quickly, and only the report being opened is loaded in full.",
+      "acceptance": "With that much seeded history, the Quality tab shows cards, graphs and the first history page within 1 second, and moving a page or opening a report takes under 1 second."
+    },
+    {
+      "area": "performance",
+      "statement": "History does not slow app startup, and nothing is read from it until a Quality tab needs it or a check finishes.",
+      "acceptance": "Starting the app with full history and no Quality tab open reads no history."
+    },
+    {
+      "area": "accessibility",
+      "statement": "Cards, graphs, history paging and the area picker work by keyboard, have accessible names, never rely on colour alone, and graph values are available as text.",
+      "acceptance": "Using only the keyboard, a developer can read every card and graph value, change page, open a report and pick a rule\u0027s area."
+    },
+    {
+      "area": "reliability",
+      "statement": "Saved history survives app restarts and app updates.",
+      "acceptance": "History saved before a restart or update is shown unchanged after it."
+    },
+    {
+      "area": "privacy",
+      "statement": "Saved history stays on the developer\u0027s machine.",
+      "acceptance": "Viewing cards, graphs and history makes no network or AI request."
+    }
+  ],
+  "risks": [
+    "The AI may judge the same code differently between runs, so graphs can move with no code change.",
+    "A finding\u0027s saved reason text could quote a secret found in the code, which would then stay on disk in the history.",
+    "One file too big to send whole marks a whole run as partly checked, so many points may carry that mark.",
+    "Few rules may cover an area, so Good means only that those rules found nothing; the rule count on the card is what tells the developer this.",
+    "The AI may sort an existing rule into the wrong area until the developer corrects it."
+  ],
+  "tensions": [
+    {
+      "requirements": [
+        "R2",
+        "R3"
+      ],
+      "scenario": "Because the 1,000-summary limit counts all check types together, running 1,000 uncommitted-changes checks after the last whole-project check would push every whole-project check out and leave the graphs empty."
+    }
+  ],
+  "glossary": [
+    "Quality check: a run that judges code in a workspace against its quality rules, started from the Quality tab.",
+    "Whole-project check: the \u0027Whole project (baseline)\u0027 type, as opposed to uncommitted changes or changes since a commit.",
+    "Area: Security, Health or Efficiency; each rule belongs to one.",
+    "Rating: Good, Needs attention or Blocking, or Not measured.",
+    "Partly checked: some code in the run\u0027s range was not looked at, fully or partly.",
+    "Summary: the saved numbers of a check. Full report: the summary plus its findings and files."
+  ]
+}

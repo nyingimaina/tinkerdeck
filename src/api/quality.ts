@@ -87,6 +87,63 @@ export interface StarterResult {
 
 export type CheckMode = "uncommitted" | "since" | "baseline";
 
+/** Finding counts for each area; `unsorted` holds those of rules with no area. */
+export interface AreaCounts {
+  security: SeverityCounts;
+  health: SeverityCounts;
+  efficiency: SeverityCounts;
+  unsorted: SeverityCounts;
+}
+
+/** One saved check, as kept after its full report is gone too. */
+export interface HistoryEntry {
+  id: string;
+  /** Milliseconds since 1970. */
+  finishedAt: number;
+  mode: CheckMode;
+  /** The commit of a `since` check. */
+  commit: string | null;
+  verdict: Verdict;
+  counts: SeverityCounts;
+  byArea: AreaCounts;
+  /** How many rules of each area were in force. */
+  rulesByArea: { security: number; health: number; efficiency: number; unsorted: number };
+  partly: boolean;
+  stopped: boolean;
+  failed: boolean;
+  /** What was not checked, kept short. */
+  missed: string;
+}
+
+export interface HistoryPage {
+  /** At most 20, newest first. */
+  entries: HistoryEntry[];
+  /** Counted from 1. */
+  page: number;
+  pages: number;
+  total: number;
+}
+
+export interface SavedReport {
+  state: "full" | "summaryOnly" | "gone";
+  /** Null when the check is no longer kept. */
+  entry: HistoryEntry | null;
+  /** Only when `state` is `full`. */
+  result: CheckResult | null;
+}
+
+/** One whole-project check on the graphs; an area is null when it had no rules. */
+export interface TrendPoint {
+  id: string;
+  finishedAt: number;
+  partly: boolean;
+  missed: string;
+  security: SeverityCounts | null;
+  health: SeverityCounts | null;
+  efficiency: SeverityCounts | null;
+  unsorted: SeverityCounts;
+}
+
 export const qualityApi = {
   availability: (workspaceId: string) => invoke<Availability>("quality_availability", { workspaceId }),
   rules: (workspaceId: string) => invoke<RulesView>("quality_rules", { workspaceId }),
@@ -100,4 +157,9 @@ export const qualityApi = {
     invoke<CheckResult>("quality_run_check", { workspaceId, mode, commit, requestId, acceptSecrets }),
   starterRules: (workspaceId: string, requestId: string) =>
     invoke<StarterResult>("quality_starter_rules", { workspaceId, requestId }),
+  historyPage: (workspaceId: string, page: number) =>
+    invoke<HistoryPage>("quality_history_page", { workspaceId, page }),
+  historyReport: (workspaceId: string, entryId: string) =>
+    invoke<SavedReport>("quality_history_report", { workspaceId, entryId }),
+  historyTrends: (workspaceId: string) => invoke<TrendPoint[]>("quality_history_trends", { workspaceId }),
 };

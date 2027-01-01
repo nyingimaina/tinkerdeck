@@ -1,9 +1,9 @@
 import { useCallback, useRef } from "react";
 import ZestButton from "jattac.libs.web.zest-button";
 import type { CheckResult, Severity } from "../../api/quality";
-import { PLAIN_CLICK, SEVERITIES } from "./chartStyle";
+import { PLAIN_CLICK } from "./chartStyle";
 import { FileChart } from "./FileChart";
-import { findingKey, severityOf, SHOWN_FINDINGS, verdictWord, type Selection } from "./reportModel";
+import { findingKey, severityOf, severityText, SHOWN_FINDINGS, verdictWord, type Selection } from "./reportModel";
 import { SeverityBar } from "./SeverityBar";
 import styles from "./Quality.module.css";
 
@@ -41,7 +41,7 @@ export function QualityReport({ result, workspaceName, onSelect }: Props) {
           <p>{baseline ? "Partly checked: only part of the project was checked." : "Only part of the change was checked."}</p>
         )}
         <p>
-          {workspaceName} · {SEVERITIES.map((s) => `${s.label} ${counts[s.value]}`).join(" · ")} · {files.length}{" "}
+          {workspaceName} · {severityText(counts)} · {files.length}{" "}
           {files.length === 1 ? "file" : "files"} checked
         </p>
       </div>

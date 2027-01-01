@@ -1,0 +1,53 @@
+{
+  "findings": [
+    {
+      "cites": "R2",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/history.rs",
+      "line": 506,
+      "evidence": "summarise() stores `Mode::Since(commit) => (CheckKind::Since, Some(commit.clone()))`, and that string is whatever the person typed. The window offers 'Or type a commit id or branch' (src/features/quality/QualityControls.tsx), Mode::parse accepts any such name (range.rs:42-46), and range::resolve_snapshot only checks it with `rev-parse --verify` (range.rs:231-232) without keeping the resolved id. A check since `main` or `HEAD` is saved with commit = \"main\"/\"HEAD\", and checkType() (SavedReport.tsx) shows that name in the history row and on the saved report.",
+      "description": "R2 requires the summary to hold the commit of a 'since' check. It holds the typed ref instead. A branch or HEAD moves afterwards, so the history no longer says which commit was checked against, and two entries reading 'Changes since a commit (HEAD)' can mean different commits. Resolve the ref to its commit id when the check runs (the rev-parse already made in resolve_snapshot returns it) and save that id, with the typed name beside it if wanted. Add a test that runs a check since a branch name and asserts the saved commit is the id."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/history.rs",
+      "line": 378,
+      "evidence": "prune() runs remove_dir_all on every history folder whose id is not in known_ids. When tinkerdeck.json is corrupt, ConfigStore::load (config.rs:108-123) uses the older .bak, which can lack a recently added workspace; opening another workspace's History then deletes that workspace's saved checks, even though the corrupt main file is kept for recovery.",
+      "description": "Consider skipping the prune while the config is locked (ConfigStatus.locked), since the list of workspaces is not trustworthy then."
+    },
+    {
+      "cites": "PERF-001",
+      "severity": "advisory",
+      "file": "src/features/quality/LatestSaved.tsx",
+      "line": 22,
+      "evidence": "useSavedRead's effect depends on `active`, so every time the Check view's tab is shown again it calls historyPage (parses an index of up to 1,000 entries) and then historyReport (parses the index again and sends a report of up to 500 findings over IPC), after which `same` discards the answer when the id is unchanged.",
+      "description": "Skip the report read when the newest entry id and the saved count have not changed, or do not re-read on re-activation alone."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/quality/QualityControls.tsx",
+      "line": 171,
+      "evidence": "LatestSaved renders only when `!running && !result && !finished`. After a restart the saved report is shown; pressing Run check and getting 'Nothing to check', a failure or a cancel sets `result` while `finished` is null, so the saved report leaves the Check view with no 'Show earlier result' button until the tab is closed and reopened.",
+      "description": "The report is still in History, but the Check view could keep offering it as the earlier result."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/quality/TrendChart.tsx",
+      "line": 56,
+      "evidence": "When an area is null for every drawn point (no rules of that area were in force), chartRows gives all-null rows and the figure shows an empty grid and legend with no words. Only the optional values table says 'No rules'.",
+      "description": "Say in the figure that no rules of this area were in force, so an empty graph is not read as zero findings."
+    },
+    {
+      "cites": "TAU-012",
+      "severity": "advisory",
+      "file": "src/features/quality/LatestSaved.tsx",
+      "line": 36,
+      "evidence": "LatestSaved ignores useSavedRead's `loading` and offers no retry on `problem`, unlike HistoryView and TrendsView, which use a loading line and ReadProblem.",
+      "description": "The Check view is blank while the last result loads. Reuse ReadProblem and show a loading line."
+    }
+  ],
+  "verifications": []
+}

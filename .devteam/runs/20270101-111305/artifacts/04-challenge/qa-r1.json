@@ -1,0 +1,69 @@
+{
+  "findings": [
+    {
+      "cites": "R3",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/mod.rs",
+      "line": 426,
+      "evidence": "Line 428 `facts.file_limit = range.capped` is never proven: no test runs a real capped check through run_check_recorded or check_and_record. The only core assertion is `!facts.file_limit` (tests/quality.rs:2821), and r3_only_whole_checks_of_the_project_are_plotted_oldest_first sets `capped.1.file_limit = true` by hand (tests/quality_history.rs:340). r1_a_change_over_the_file_limit_never_reads_as_a_complete_check uses run_check, which drops the facts. Line 427 has the same gap: `|| not_ready.is_some()` is never exercised. r1_r3_a_run_reports_whether_it_was_stopped_or_had_failed_batches covers only an ordinary failed batch (failing_on), not Hakiri becoming not ready after some batches succeeded.",
+      "description": "Deleting line 428 would save a run that hit the file limit (with no oversized file) as fully checked and plot it unmarked. Deleting the not_ready term would plot a whole-project check with unrun batches as a complete one. No test would fail in either case. Add core tests that drive a real run into each state and assert the facts, or the saved entry's partly and failed flags and its presence in or absence from trends."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 2858,
+      "evidence": "No test covers the edge case 'Closing the app while a check runs saves nothing for that check and leaves earlier history intact'. The check_and_record tests look at history only after the run returns. The removed-workspace case passes a constant closure, so it would still pass if the ids were read before the check rather than after.",
+      "description": "Assert from inside the progress callback that history is unchanged while the run is in flight, and change the known ids there to prove a workspace removed mid-run is not saved."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/quality/QualityTab.test.tsx",
+      "line": 172,
+      "evidence": "The edge case 'Reopening the tab while a check is still running shows it as running and does not start a second one' is covered only by a test named A4 (an earlier feature's id), not R1. It does not assert that runCheck was called exactly once.",
+      "description": "Name R1 on that test, or add an R1 test that asserts one runCheck call after reopening."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src-tauri/tests/quality_history.rs",
+      "line": 326,
+      "evidence": "No test calls trends() on an entry whose full report has been dropped. The R2 trimming test saves MAX_REPORTS + 1 checks but never reads trends, and its oldest entry is a stopped 'since' check.",
+      "description": "The edge case 'graphs include checks ... whose full report has been dropped' is unproven: limiting trends to the newest 100 would pass every test."
+    },
+    {
+      "cites": "R3",
+      "severity": "advisory",
+      "file": "src/features/quality/trendModel.test.ts",
+      "line": 35,
+      "evidence": "The 1,000-point edge case is covered only by windowOf(points(1000)) in a test named A6. No R3 test renders TrendsView with 1,000 points or at a narrow width.",
+      "description": "Render the view with 1,000 points at 360px under an R3 name and assert that 50 are drawn per graph."
+    },
+    {
+      "cites": "R2",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/history.rs",
+      "line": 200,
+      "evidence": "No test saves two checks with different rule sets and reads each one's rules back, and none reads the stored rule id or severity. rules_by_area is asserted only where every entry shares one set.",
+      "description": "'Which rules were in force with their area and severity' could be stored wrongly, for example every summary pointing at the first rule set or a wrong severity, without a test failing. Later revisions depend on this data."
+    },
+    {
+      "cites": "R4",
+      "severity": "advisory",
+      "file": "src/features/quality/HistoryView.test.tsx",
+      "line": 149,
+      "evidence": "'a check finishing meanwhile appears in the list' asserts only that historyPage was called again. It never goes back to the list to see the new entry or the new total.",
+      "description": "After the second run, press Back and assert that the new row or page count is shown."
+    },
+    {
+      "cites": "R1",
+      "severity": "advisory",
+      "file": "src/features/quality/QualityTab.tsx",
+      "line": 156,
+      "evidence": "QualityControls, and LatestSaved inside it, renders only when availability has no reason and no error.",
+      "description": "If the workspace stops being a git repository or holds no code, or availability fails, the Check view no longer shows the saved report. It is still reachable under History."
+    }
+  ],
+  "verifications": []
+}

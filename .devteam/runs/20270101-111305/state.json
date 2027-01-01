@@ -1,0 +1,1523 @@
+{
+  "runId": "20270101-111305",
+  "options": {
+    "browser": "end",
+    "visible": false,
+    "document": false,
+    "referenceFolders": [],
+    "grantedFolders": []
+  },
+  "browser": {
+    "ran": false,
+    "passed": false,
+    "visible": false,
+    "document": false,
+    "seconds": 0,
+    "treeHash": "DFCF9A72188ED2099D8D4F0E69CE78C88DA013614AA5A48ADA7B620594CA27AB",
+    "reason": "this stack has no browser journeys",
+    "output": ""
+  },
+  "isVerification": false,
+  "stageSeconds": {
+    "define": 259.5139607,
+    "design": 425.1103173,
+    "build": 4835.493168800001,
+    "challenge": 1831.5011418000001
+  },
+  "timeCapExtensions": {},
+  "stageClockStart": {
+    "design": 0,
+    "build": 4614.9986243,
+    "challenge": 1726.9922048,
+    "prove": 0
+  },
+  "featureRequest": "# Save check results (and 4 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nThe developer does not see the outcomes of quality checks persisted: results live only in memory and are lost when the Quality tab is closed or the app restarts. They want a saved, pageable history with summary numbers and trend graphs for the security, health and efficiency of the code base, understandable to a novice. Charts and summary numbers matter more to them than the list of checked files. This is new work rather than a broken save: trend over time and saved baselines were left out of scope when the quality feature was first built.\r\n\r\n## What to build or fix\r\n\r\n### 1. Save check results (confirmed)\r\nSave the results of quality checks per workspace so they survive closing the Quality tab and restarting the app. This includes a check that is still running when the tab is closed: today its result is dropped when it ends, and it should be saved. All check types (uncommitted changes, changes since a commit, whole project) are saved and can be looked back at; only whole-project checks feed the graphs. Retention per workspace: full reports (findings, files) for the last 100 checks, summaries (date, type of check, counts) for up to 1,000. Older checks keep their summary only. There is no earlier data to import, so history starts empty.\r\n\r\nEvidence:\r\n- src/features/quality/checkRuns.ts:44 (results held only in an in-memory map)\r\n- src/features/quality/checkRuns.ts:69-79 and 135-138 (closing the tab drops the result)\r\n- src-tauri/src/features/quality/commands.rs:313-357 (quality_run_check returns the result without saving it)\r\n- src-tauri/src/features/quality/store.rs:1 and 369 (only rules are persisted, in quality-rules.json beside the app config)\r\n- .devteam/series/dad8803c.requirements.json:595 (trend over time and saved baselines were out of scope)\r\n\r\n### 2. Give every rule an area: Security, Health or Efficiency (confirmed)\r\nRules have a severity (high, medium, low) but no category, so results cannot be split today. Add an area to each rule: Security, Health or Efficiency. Efficiency means performance problems in the developer\u0027s code, not how long a check takes. Built-in rules come already sorted, and the user picks the area for their own rules. The six built-in rules are no-hardcoded-secrets, no-swallowed-errors, no-injection, no-debug-leftovers, no-unbounded-work and no-unreleased-resources. A suggested reading, not agreed rule by rule: no-hardcoded-secrets and no-injection are Security; no-unbounded-work (and possibly no-unreleased-resources) is Efficiency; the rest are Health.\r\n\r\nEvidence:\r\n- src-tauri/src/features/quality/rules.rs:36-44 (Rule has id, text, severity, check; no category)\r\n- src-tauri/src/features/quality/rules.rs:133-181 (the six built-in rules)\r\n- src/api/quality.ts:7-12 and 32-42\r\n- Developer: \u0027health and efficiency and security of the code base\u0027\r\n\r\n### 3. Overview with three rating cards (confirmed)\r\nAn overview with three cards: Security, Health and Efficiency, written so a novice understands them. Each card shows a plain rating, counts by severity, the change since the last whole-project check (for example \u00273 fewer\u0027), how many rules it was checked against, and how old that check is. The developer chose the rating words Good, Needs attention, Blocking. Blocking: at least one high-severity finding. Needs attention: only medium or low findings. Good: no findings (\u0027Good in the part checked\u0027 if only part of the code was checked). Not measured: there are no rules for that area, or there is no whole-project check yet. A zero count with no rules must never read as secure or efficient. The app already judges a whole check this way except that it says \u0027Clean\u0027; rename Clean to Good everywhere so the screens agree. Charts and summary numbers come first; the list of files is secondary.\r\n\r\nEvidence:\r\n- src-tauri/src/features/quality/report.rs:56-64 (existing verdict logic)\r\n- src/features/quality/reportModel.ts:13-22 (\u0027Clean\u0027 and \u0027Clean in the part checked\u0027 wording)\r\n- Developer: \u0027Plain words: Good, Needs attention, Blocking\u0027\r\n- Developer: \u0027of more importance is the graphical charts and summary numbers that communicate to a novice the health and efficiency and security of the code base\u0027\r\n\r\n### 4. Trend graphs from whole-project checks (confirmed)\r\nOne trend graph each for Security, Health and Efficiency, plotting whole-project checks only, because checks of smaller amounts of code are not comparable. Partly checked (truncated) whole-project runs are plotted, visibly marked, with what was missed stated: one file too big to send whole marks the entire check as partly checked, so leaving them all out could leave the graphs empty. Runs that were stopped or had a batch fail are left off. Mark the points where rules were added or removed, since that changes counts without the code changing. The recharts library is already a dependency.\r\n\r\nEvidence:\r\n- Developer: \u0027Whole-project checks only\u0027\r\n- src/api/quality.ts:69-72 and 86 (partly checked state and check scopes)\r\n- src/features/quality/checkRuns.ts:10-14\r\n- src-tauri/src/features/quality/mod.rs:370 and 406, src-tauri/src/features/quality/baseline.rs:105-115, src-tauri/src/features/hakiri/diff.rs:23 (how a check becomes truncated)\r\n- package.json:44, src/features/quality/FileChart.tsx, src/features/quality/SeverityBar.tsx (recharts already in use)\r\n\r\n### 5. Paged history of check reports (confirmed)\r\nA history of past checks for the workspace, newest first, shown a page at a time. Opening one shows its report, with summary numbers and charts first and the files and findings below them. Checks older than the last 100 have only their summary, so the screen must handle opening or listing those without a full report.\r\n\r\nEvidence:\r\n- Developer: \u0027I would also want to page through reports of checks. Also while listing of checked files is ok, of more importance is the graphical charts and summary numbers\u0027\r\n- src/features/quality/checkRuns.ts:44 (no history exists today)\r\n\r\n## Not part of this\r\n- Scheduled or automatic checks. Graphs gain points only when the user runs a whole-project check.\r\n- Rebuilding results of checks run before this feature; they were never saved.\r\n- Measuring or reducing run-to-run variation in the AI model\u0027s findings.\r\n- Measuring how long a check takes (the \u0027speed\u0027 the developer mentioned was taken to mean efficiency of the code).\r\n\r\n## Not settled yet (do not treat as fact)\r\n- Where and in what format history is stored was not discussed. Rules are currently kept in quality-rules.json beside the app config.\r\n- Which area each built-in rule belongs to was not agreed rule by rule; no-unreleased-resources could be Health or Efficiency.\r\n- What area existing custom rules get (saved without one), and whether the area is required for new or AI-generated rules, was not discussed.\r\n- Whether editing a rule\u0027s severity, area or wording should be marked on the graphs, in addition to adding or removing rules, was not discussed.\r\n- How often real projects produce partly checked runs was not measured.\r\n- Findings come from an AI model\u0027s answer (src-tauri/src/features/quality/mod.rs:330-341), so two runs on the same code may differ and add noise to trends. This is a guess that has not been measured.\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: The outcomes of a workspace\u0027s quality checks are saved, and the developer can see them in the app later, including after closing the Quality tab or restarting the app.\r\n  - Done when: After a check finishes, closing the workspace\u0027s Quality tab and opening it again shows that check\u0027s outcome\r\n  - Done when: After a check finishes, restarting the app and opening the workspace\u0027s Quality tab shows that check\u0027s outcome\r\n- **R2**: The app keeps a history of quality check outcomes that is large enough to draw trend graphs of security, health and efficiency.\r\n  - Done when: After several checks of a workspace have finished and the app has been restarted, the outcomes of the earlier checks, not only the latest, are still available to the trend graphs\r\n- **R3**: The developer can see trend graphs of security, health and efficiency drawn from the saved history of whole-project quality checks only.\r\n  - Done when: With several saved whole-project checks, the app shows how security, health and efficiency have changed from one check to the next\r\n  - Done when: A check of only uncommitted changes, or of changes since a commit, adds nothing to the trend graphs\r\n- **R4**: The developer can page through the reports of past quality checks.\r\n  - Done when: With more past checks than fit on one page, the developer can move from one page to another and see the reports of earlier checks\r\n- **R5**: Quality results are presented mainly as graphical charts and summary numbers that tell a novice how secure, healthy and efficient the code base is; the list of checked files may still be shown but is of lesser importance.\r\n  - Done when: The developer sees charts and summary numbers for security, health and efficiency\r\n  - Done when: The charts and summary numbers are given more prominence than the list of checked files\r\n- **R6**: The ratings that tell the developer how secure, healthy and efficient the code base is use the plain words Good, Needs attention and Blocking.\r\n  - Done when: An area with at least one high-severity finding is rated Blocking\r\n  - Done when: An area whose findings are only medium or low severity is rated Needs attention\r\n  - Done when: An area that was checked and has no findings is rated Good\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiVGhlIG91dGNvbWVzIG9mIHF1YWxpdHkgY2hlY2tzIGFyZSBrZXB0IGFzIGEgaGlzdG9yeSwgc28gdGhlIGRldmVsb3BlciBjYW4gc2VlIHRoZW0gbGF0ZXIgaW4gdGhlIGFwcCwgcGFnZSB0aHJvdWdoIHRoZSByZXBvcnRzIG9mIHBhc3QgY2hlY2tzLCBhbmQgZm9sbG93IHRyZW5kIGdyYXBocyBvZiBzZWN1cml0eSwgaGVhbHRoIGFuZCBlZmZpY2llbmN5IGRyYXduIGZyb20gd2hvbGUtcHJvamVjdCBjaGVja3Mgb25seS4gQ2hhcnRzIGFuZCBzdW1tYXJ5IG51bWJlcnMgdGhhdCBhIG5vdmljZSBjYW4gdW5kZXJzdGFuZCwgdGVsbGluZyB0aGVtIGhvdyBzZWN1cmUsIGhlYWx0aHkgYW5kIGVmZmljaWVudCB0aGUgY29kZSBiYXNlIGlzLCBtYXR0ZXIgbW9yZSB0aGFuIHRoZSBsaXN0IG9mIGNoZWNrZWQgZmlsZXMsIGFuZCByYXRpbmdzIGFyZSBnaXZlbiBpbiB0aGUgcGxhaW4gd29yZHMgR29vZCwgTmVlZHMgYXR0ZW50aW9uIGFuZCBCbG9ja2luZy4gVG9kYXkgcmVzdWx0cyBhcmUgaGVsZCBvbmx5IGluIG1lbW9yeSBhbmQgYXJlIGxvc3Qgd2hlbiB0aGUgUXVhbGl0eSB0YWIgaXMgY2xvc2VkIG9yIHRoZSBhcHAgaXMgcmVzdGFydGVkOyBvbmx5IHRoZSBydWxlcyBhcmUgc2F2ZWQuIFRoZSBleGFjdCBzaXplIG9mIHRoZSBoaXN0b3J5LCB3aGF0IGVhY2ggc2F2ZWQgcmVjb3JkIGhvbGRzLCBob3cgb3V0Y29tZXMgYXJlIHNwbGl0IGludG8gc2VjdXJpdHksIGhlYWx0aCBhbmQgZWZmaWNpZW5jeSwgYW5kIHdoaWNoIHN1bW1hcnkgbnVtYmVycyBhbmQgY2hhcnRzIGEgbm92aWNlIHNlZXMgZmlyc3QgaGF2ZSBub3QgYmVlbiBhZ3JlZWQuIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6IlRoZSBvdXRjb21lcyBvZiBhIHdvcmtzcGFjZVx1MDAyN3MgcXVhbGl0eSBjaGVja3MgYXJlIHNhdmVkLCBhbmQgdGhlIGRldmVsb3BlciBjYW4gc2VlIHRoZW0gaW4gdGhlIGFwcCBsYXRlciwgaW5jbHVkaW5nIGFmdGVyIGNsb3NpbmcgdGhlIFF1YWxpdHkgdGFiIG9yIHJlc3RhcnRpbmcgdGhlIGFwcC4iLCJhY2NlcHRhbmNlIjpbIkFmdGVyIGEgY2hlY2sgZmluaXNoZXMsIGNsb3NpbmcgdGhlIHdvcmtzcGFjZVx1MDAyN3MgUXVhbGl0eSB0YWIgYW5kIG9wZW5pbmcgaXQgYWdhaW4gc2hvd3MgdGhhdCBjaGVja1x1MDAyN3Mgb3V0Y29tZSIsIkFmdGVyIGEgY2hlY2sgZmluaXNoZXMsIHJlc3RhcnRpbmcgdGhlIGFwcCBhbmQgb3BlbmluZyB0aGUgd29ya3NwYWNlXHUwMDI3cyBRdWFsaXR5IHRhYiBzaG93cyB0aGF0IGNoZWNrXHUwMDI3cyBvdXRjb21lIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgZXhwZWN0cyB0byBzZWUgdGhlIG91dGNvbWVzIG9mIGNoZWNrcyB0aGF0IHdlcmUgcnVuLCBidXQgbm90aGluZyBzYXZlcyB0aGVtIHRvZGF5LCBzbyB0aGVyZSBpcyBub3RoaW5nIHRvIHNob3cgbGF0ZXIuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiVGhlIG91dGNvbWUgb2YgYSBjaGVjayB0aGF0IGlzIHN0aWxsIHJ1bm5pbmcgd2hlbiB0aGUgUXVhbGl0eSB0YWIgaXMgY2xvc2VkIGlzIHN0aWxsIHNhdmVkIHdoZW4gdGhlIGNoZWNrIGZpbmlzaGVzLCBhbmQgc2hvd3Mgd2hlbiB0aGUgdGFiIGlzIG9wZW5lZCBhZ2FpbiJdLCJwaXRmYWxscyI6WyJUaGUgc2F2ZWQgcXVhbGl0eSBydWxlcyBtdXN0IHN0YXkgYXMgdGhleSBhcmUgd2hlbiBvdXRjb21lcyBhcmUgc2F2ZWQiXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSMiIsInRleHQiOiJUaGUgYXBwIGtlZXBzIGEgaGlzdG9yeSBvZiBxdWFsaXR5IGNoZWNrIG91dGNvbWVzIHRoYXQgaXMgbGFyZ2UgZW5vdWdoIHRvIGRyYXcgdHJlbmQgZ3JhcGhzIG9mIHNlY3VyaXR5LCBoZWFsdGggYW5kIGVmZmljaWVuY3kuIiwiYWNjZXB0YW5jZSI6WyJBZnRlciBzZXZlcmFsIGNoZWNrcyBvZiBhIHdvcmtzcGFjZSBoYXZlIGZpbmlzaGVkIGFuZCB0aGUgYXBwIGhhcyBiZWVuIHJlc3RhcnRlZCwgdGhlIG91dGNvbWVzIG9mIHRoZSBlYXJsaWVyIGNoZWNrcywgbm90IG9ubHkgdGhlIGxhdGVzdCwgYXJlIHN0aWxsIGF2YWlsYWJsZSB0byB0aGUgdHJlbmQgZ3JhcGhzIl0sInJhdGlvbmFsZSI6IlRyZW5kcyBjYW4gb25seSBiZSBkcmF3biBpZiB0aGUgb3V0Y29tZXMgb2YgZWFybGllciBjaGVja3MgYXJlIHN0aWxsIHRoZXJlLCBub3QganVzdCB0aGUgbGF0ZXN0IG9uZS4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJBIG5ld2x5IGZpbmlzaGVkIGNoZWNrIGFkZHMgdG8gdGhlIGhpc3RvcnkgYW5kIGRvZXMgbm90IHJlcGxhY2UgdGhlIG91dGNvbWUgb2YgdGhlIGNoZWNrIGJlZm9yZSBpdCJdLCJwaXRmYWxscyI6W10sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjMiLCJ0ZXh0IjoiVGhlIGRldmVsb3BlciBjYW4gc2VlIHRyZW5kIGdyYXBocyBvZiBzZWN1cml0eSwgaGVhbHRoIGFuZCBlZmZpY2llbmN5IGRyYXduIGZyb20gdGhlIHNhdmVkIGhpc3Rvcnkgb2Ygd2hvbGUtcHJvamVjdCBxdWFsaXR5IGNoZWNrcyBvbmx5LiIsImFjY2VwdGFuY2UiOlsiV2l0aCBzZXZlcmFsIHNhdmVkIHdob2xlLXByb2plY3QgY2hlY2tzLCB0aGUgYXBwIHNob3dzIGhvdyBzZWN1cml0eSwgaGVhbHRoIGFuZCBlZmZpY2llbmN5IGhhdmUgY2hhbmdlZCBmcm9tIG9uZSBjaGVjayB0byB0aGUgbmV4dCIsIkEgY2hlY2sgb2Ygb25seSB1bmNvbW1pdHRlZCBjaGFuZ2VzLCBvciBvZiBjaGFuZ2VzIHNpbmNlIGEgY29tbWl0LCBhZGRzIG5vdGhpbmcgdG8gdGhlIHRyZW5kIGdyYXBocyJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHdhbnRzIHRvIHNlZSBob3cgc2VjdXJpdHksIGhlYWx0aCBhbmQgZWZmaWNpZW5jeSBjaGFuZ2Ugb3ZlciB0aW1lLCB1c2luZyBvbmx5IGNoZWNrcyBvZiB0aGUgd2hvbGUgcHJvamVjdC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJUaGUgZ3JhcGhzIHN0aWxsIGluY2x1ZGUgd2hvbGUtcHJvamVjdCBjaGVja3MgbWFkZSBiZWZvcmUgdGhlIGFwcCB3YXMgbGFzdCByZXN0YXJ0ZWQiXSwicGl0ZmFsbHMiOltdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI0IiwidGV4dCI6IlRoZSBkZXZlbG9wZXIgY2FuIHBhZ2UgdGhyb3VnaCB0aGUgcmVwb3J0cyBvZiBwYXN0IHF1YWxpdHkgY2hlY2tzLiIsImFjY2VwdGFuY2UiOlsiV2l0aCBtb3JlIHBhc3QgY2hlY2tzIHRoYW4gZml0IG9uIG9uZSBwYWdlLCB0aGUgZGV2ZWxvcGVyIGNhbiBtb3ZlIGZyb20gb25lIHBhZ2UgdG8gYW5vdGhlciBhbmQgc2VlIHRoZSByZXBvcnRzIG9mIGVhcmxpZXIgY2hlY2tzIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgd2FudHMgdG8gZ28gYmFjayBvdmVyIGVhcmxpZXIgY2hlY2tzLCBub3Qgb25seSBzZWUgdGhlIGxhdGVzdCBvbmUuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiUmVwb3J0cyBvZiBjaGVja3MgbWFkZSBiZWZvcmUgdGhlIGFwcCB3YXMgbGFzdCByZXN0YXJ0ZWQgY2FuIHN0aWxsIGJlIHBhZ2VkIHRvIl0sInBpdGZhbGxzIjpbXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNSIsInRleHQiOiJRdWFsaXR5IHJlc3VsdHMgYXJlIHByZXNlbnRlZCBtYWlubHkgYXMgZ3JhcGhpY2FsIGNoYXJ0cyBhbmQgc3VtbWFyeSBudW1iZXJzIHRoYXQgdGVsbCBhIG5vdmljZSBob3cgc2VjdXJlLCBoZWFsdGh5IGFuZCBlZmZpY2llbnQgdGhlIGNvZGUgYmFzZSBpczsgdGhlIGxpc3Qgb2YgY2hlY2tlZCBmaWxlcyBtYXkgc3RpbGwgYmUgc2hvd24gYnV0IGlzIG9mIGxlc3NlciBpbXBvcnRhbmNlLiIsImFjY2VwdGFuY2UiOlsiVGhlIGRldmVsb3BlciBzZWVzIGNoYXJ0cyBhbmQgc3VtbWFyeSBudW1iZXJzIGZvciBzZWN1cml0eSwgaGVhbHRoIGFuZCBlZmZpY2llbmN5IiwiVGhlIGNoYXJ0cyBhbmQgc3VtbWFyeSBudW1iZXJzIGFyZSBnaXZlbiBtb3JlIHByb21pbmVuY2UgdGhhbiB0aGUgbGlzdCBvZiBjaGVja2VkIGZpbGVzIl0sInJhdGlvbmFsZSI6IkEgbm92aWNlIG5lZWRzIHRvIGdyYXNwIHRoZSBzdGF0ZSBvZiB0aGUgY29kZSBiYXNlIHdpdGhvdXQgd29ya2luZyBpdCBvdXQgZnJvbSBhIGxpc3Qgb2YgZmlsZXMuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQSByZXBvcnQgdGhhdCBjb3ZlcnMgYSBsYXJnZSBudW1iZXIgb2YgZmlsZXMgc3RpbGwgc2hvd3MgaXRzIGNoYXJ0cyBhbmQgc3VtbWFyeSBudW1iZXJzIGFoZWFkIG9mIHRoZSBmaWxlIGxpc3QiXSwicGl0ZmFsbHMiOltdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI2IiwidGV4dCI6IlRoZSByYXRpbmdzIHRoYXQgdGVsbCB0aGUgZGV2ZWxvcGVyIGhvdyBzZWN1cmUsIGhlYWx0aHkgYW5kIGVmZmljaWVudCB0aGUgY29kZSBiYXNlIGlzIHVzZSB0aGUgcGxhaW4gd29yZHMgR29vZCwgTmVlZHMgYXR0ZW50aW9uIGFuZCBCbG9ja2luZy4iLCJhY2NlcHRhbmNlIjpbIkFuIGFyZWEgd2l0aCBhdCBsZWFzdCBvbmUgaGlnaC1zZXZlcml0eSBmaW5kaW5nIGlzIHJhdGVkIEJsb2NraW5nIiwiQW4gYXJlYSB3aG9zZSBmaW5kaW5ncyBhcmUgb25seSBtZWRpdW0gb3IgbG93IHNldmVyaXR5IGlzIHJhdGVkIE5lZWRzIGF0dGVudGlvbiIsIkFuIGFyZWEgdGhhdCB3YXMgY2hlY2tlZCBhbmQgaGFzIG5vIGZpbmRpbmdzIGlzIHJhdGVkIEdvb2QiXSwicmF0aW9uYWxlIjoiQSBub3ZpY2UgbmVlZHMgdG8gdW5kZXJzdGFuZCBhIHJhdGluZyBhdCBhIGdsYW5jZSwgYW5kIHRoZSBkZXZlbG9wZXIgY2hvc2UgdGhlc2Ugd29yZHMuIiwiZGVyaXZlZEZyb20iOiIiLCJlZGdlQ2FzZXMiOlsiQW4gYXJlYSB3aXRoIG9uZSBoaWdoLXNldmVyaXR5IGZpbmRpbmcgYW1vbmcgbWFueSBsb3cgb25lcyBpcyByYXRlZCBCbG9ja2luZyJdLCJwaXRmYWxscyI6W10sInJ1bGVzIjpbXSwiZmFjdHMiOltdfV0sInF1ZXN0aW9ucyI6W10sImNvdmVyYWdlIjpbeyJ0b3BpYyI6InVzZXJzIiwic3RhdHVzIjoiYW5zd2VyZWQiLCJub3RlIjoiVGhlIGRldmVsb3BlciBydW5zIGNoZWNrcyBhbmQgcmVhZHMgdGhlIHJlc3VsdHM7IGNoYXJ0cyBhbmQgc3VtbWFyeSBudW1iZXJzIG11c3QgbWFrZSBzZW5zZSB0byBhIG5vdmljZS4ifSx7InRvcGljIjoiZGF0YSIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiR3JhcGhzIHVzZSB3aG9sZS1wcm9qZWN0IGNoZWNrcyBvbmx5LCBhbmQgdGhlIHJhdGluZyB3b3JkcyBhcmUgR29vZCwgTmVlZHMgYXR0ZW50aW9uLCBCbG9ja2luZy4gTm90IGFncmVlZDogd2hhdCBlYWNoIHNhdmVkIHJlY29yZCBob2xkcywgaG93IHJ1bGVzIGFyZSBzb3J0ZWQgaW50byB0aGUgdGhyZWUgYXJlYXMsIHRoZSBtZWFuaW5nIG9mIFx1MDAyN2VmZmljaWVuY3lcdTAwMjcsIHdoaWNoIHN1bW1hcnkgbnVtYmVycyBhcmUgc2hvd24sIGFuZCBob3cgcGFydGx5IGNoZWNrZWQsIHN0b3BwZWQgb3IgZmFpbGVkIHJ1bnMgYXJlIGhhbmRsZWQuIFRoZSBhc3Npc3RhbnRcdTAwMjdzIGxhdGVzdCBidWlsZCBzdW1tYXJ5IChjYXJkcyB3aXRoIGNvdW50cywgY2hhbmdlLCBydWxlIGNvdW50IGFuZCBhZ2U7IGJ1aWx0LWluIHJ1bGVzIHByZS1zb3J0ZWQgYW5kIHRoZSBkZXZlbG9wZXIgcGlja2luZyBhcmVhcyBmb3IgdGhlaXIgb3duKSBhd2FpdHMgYSByZXBseS4ifSx7InRvcGljIjoicGVybWlzc2lvbnMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6Ik5vdCBkaXNjdXNzZWQuIn0seyJ0b3BpYyI6InZhbGlkYXRpb24iLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6Ik5vdCBkaXNjdXNzZWQsIGluY2x1ZGluZyB3aGF0IGlzIHNob3duIGlmIHNhdmVkIG91dGNvbWVzIGNhbm5vdCBiZSByZWFkLiJ9LHsidG9waWMiOiJzdGF0ZXMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6Ik5vdCBhZ3JlZWQ6IG5vIHNhdmVkIG91dGNvbWUsIHRvbyBmZXcgY2hlY2tzIGZvciBhIHRyZW5kLCBhIGNhdGVnb3J5IHdpdGggbm8gcnVsZXMgb3Igbm8gd2hvbGUtcHJvamVjdCBjaGVjayB5ZXQgKHByb3Bvc2VkOiBcdTAwMjdOb3QgbWVhc3VyZWRcdTAwMjcpLCBhIGNsZWFuIGJ1dCBwYXJ0bHkgY2hlY2tlZCBydW4gKHByb3Bvc2VkOiBcdTAwMjdHb29kIGluIHRoZSBwYXJ0IGNoZWNrZWRcdTAwMjcpLCBhbiBvbGQgbGFzdCBjaGVjaywgbG9hZGluZywgb3IgYSBmYWlsZWQgc2F2ZS4ifSx7InRvcGljIjoiZHVwbGljYXRlcyIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiTm90IGRpc2N1c3NlZC4ifSx7InRvcGljIjoidm9sdW1lIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJSZXBvcnRzIG11c3QgYmUgcGFnZWFibGUgYW5kIHRoZSBoaXN0b3J5IGxhcmdlIGVub3VnaCBmb3IgdHJlbmQgZ3JhcGhzLiBQYWdlIHNpemUgYW5kIG9yZGVyIGFyZSBub3QgYWdyZWVkLiBUaGUgcHJvcG9zYWwgb2YgZnVsbCByZXBvcnRzIGZvciB0aGUgbGFzdCAxMDAgY2hlY2tzIGFuZCBzdW1tYXJpZXMgZm9yIHVwIHRvIDEsMDAwIGhhcyBub3QgYmVlbiBhZ3JlZWQuIn0seyJ0b3BpYyI6ImRlbGV0aW9uIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJOb3QgZGlzY3Vzc2VkIGJ5IHRoZSBkZXZlbG9wZXI6IHdoZXRoZXIgYW5kIHdoZW4gc2F2ZWQgb3V0Y29tZXMgYXJlIHJlbW92ZWQuIn0seyJ0b3BpYyI6InByaXZhY3kiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6Ik5vdCBkaXNjdXNzZWQuIn0seyJ0b3BpYyI6InF1YWxpdHkiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IlJlc3VsdHMgbXVzdCBiZSB1bmRlcnN0YW5kYWJsZSB0byBhIG5vdmljZSAoUjUsIFI2KS4gT3RoZXIgbm9uLWZ1bmN0aW9uYWwgZXhwZWN0YXRpb25zIGhhdmUgbm90IGJlZW4gZGlzY3Vzc2VkLiJ9XSwiYXNzdW1wdGlvbnMiOlsiV2hpY2ggc2V2ZXJpdHkgbGVhZHMgdG8gd2hpY2ggcmF0aW5nIChoaWdoOiBCbG9ja2luZzsgb25seSBtZWRpdW0gb3IgbG93OiBOZWVkcyBhdHRlbnRpb247IG5vIGZpbmRpbmdzOiBHb29kKSBmb2xsb3dzIHRoZSBhc3Npc3RhbnRcdTAwMjdzIGRlc2NyaXB0aW9uIG9mIGhvdyB0aGUgYXBwIGFscmVhZHkganVkZ2VzIGEgY2hlY2s7IHRoZSBkZXZlbG9wZXIgY2hvc2UgdGhlIHdvcmRzIGFuZCBoYXMgbm90IG9iamVjdGVkIHRvIHRoaXMgbWFwcGluZy4iXSwicm9sZXMiOlsiRGV2ZWxvcGVyLCB3aG8gbWF5IGJlIGEgbm92aWNlOiBydW5zIHF1YWxpdHkgY2hlY2tzIG9uIGEgd29ya3NwYWNlLCBsb29rcyBhdCB0aGVpciByZXBvcnRzIGFuZCBmb2xsb3dzIGhvdyB0aGUgY29kZSBiYXNlIGNoYW5nZXMgb3ZlciB0aW1lIl0sIm91dE9mU2NvcGUiOltdLCJub25GdW5jdGlvbmFsIjpbXSwicmlza3MiOlsiUnVsZXMgYW5kIGZpbmRpbmdzIGhhdmUgYSBzZXZlcml0eSBidXQgbm8gY2F0ZWdvcnksIHNvIG5vdGhpbmcgdG9kYXkgY2FuIHNwbGl0IG91dGNvbWVzIGludG8gc2VjdXJpdHksIGhlYWx0aCBhbmQgZWZmaWNpZW5jeS4iLCJUaGVyZSBhcmUgb25seSBzaXggYnVpbHQtaW4gcnVsZXMsIGFuZCBvbmx5IG9uZSBvciB0d28gY29uY2VybiBlZmZpY2llbmN5LCBzbyBhIGNvdW50IG9mIHplcm8gZmluZGluZ3MsIG9yIGEgcmF0aW5nIG9mIEdvb2QsIGNvdWxkIHdyb25nbHkgcmVhZCB0byBhIG5vdmljZSBhcyBzZWN1cmUgb3IgZWZmaWNpZW50LiIsIkEgd2hvbGUtcHJvamVjdCBjaGVjayBtYXkgYmUgb25seSBwYXJ0bHkgY2hlY2tlZCwgZXZlbiBiZWNhdXNlIG9mIGEgc2luZ2xlIGZpbGUgdG9vIGJpZyB0byBzZW5kIHdob2xlLiBJdHMgbG93ZXIgY291bnRzIGNvdWxkIGxvb2sgbGlrZSBhbiBpbXByb3ZlbWVudCBvbiBhIGdyYXBoLCB3aGlsZSBsZWF2aW5nIHN1Y2ggY2hlY2tzIG9mZiBjb3VsZCBsZWF2ZSB0aGUgZ3JhcGhzIGVtcHR5LiIsIkFkZGluZyBvciByZW1vdmluZyBydWxlcyBjaGFuZ2VzIHRoZSBjb3VudHMsIGFuZCB0aGUgQUkgbWF5IGp1ZGdlIHRoZSBzYW1lIGNvZGUgZGlmZmVyZW50bHkgYmV0d2VlbiBydW5zLCBzbyBhIGdyYXBoIGNhbiBtb3ZlIHdpdGhvdXQgdGhlIGNvZGUgaGF2aW5nIGNoYW5nZWQuIiwiUmVzdWx0cyBvZiBlYXJsaWVyIGNoZWNrcyB3ZXJlIG5ldmVyIHNhdmVkLCBzbyB0aGUgaGlzdG9yeSBhbmQgZ3JhcGhzIHdpbGwgc3RhcnQgZW1wdHkuIl0sInRlbnNpb25zIjpbXSwiZ2xvc3NhcnkiOlsiUXVhbGl0eSBjaGVjazogYSBjaGVjayBydW4gb24gYSB3b3Jrc3BhY2UgYWdhaW5zdCBpdHMgcXVhbGl0eSBydWxlcywgZnJvbSB0aGUgUXVhbGl0eSB0YWIuIiwiT3V0Y29tZTogdGhlIHJlc3VsdCBvZiBhIHF1YWxpdHkgY2hlY2suIiwiUmVwb3J0OiB3aGF0IHRoZSBhcHAgc2hvd3MgYWJvdXQgb25lIHF1YWxpdHkgY2hlY2ssIGluY2x1ZGluZyBpdHMgZmluZGluZ3MgYW5kIHRoZSBmaWxlcyBjaGVja2VkLiIsIldob2xlLXByb2plY3QgY2hlY2s6IGEgcXVhbGl0eSBjaGVjayB0aGF0IGNvdmVycyB0aGUgd2hvbGUgcHJvamVjdCwgbm90IG9ubHkgdW5jb21taXR0ZWQgY2hhbmdlcyBvciBjaGFuZ2VzIHNpbmNlIGEgY29tbWl0LiIsIlRyZW5kIGdyYXBoOiBhIGdyYXBoIHNob3dpbmcgaG93IHRoZSBvdXRjb21lcyBvZiBxdWFsaXR5IGNoZWNrcyBjaGFuZ2Ugb3ZlciB0aW1lLiIsIlJhdGluZzogb25lIG9mIEdvb2QsIE5lZWRzIGF0dGVudGlvbiBvciBCbG9ja2luZywgc2F5aW5nIGluIHBsYWluIHdvcmRzIGhvdyBhbiBhcmVhIG9mIHRoZSBjb2RlIGJhc2Ugc3RhbmRzLiJdfQ==--\u003E",
+  "packId": "tauri-desktop-app",
+  "status": "running",
+  "currentStage": "prove",
+  "stages": {
+    "define": "done",
+    "design": "done",
+    "build": "done",
+    "challenge": "done",
+    "prove": "running"
+  },
+  "defineRound": 3,
+  "designRound": 3,
+  "buildRound": 8,
+  "sliceHash": "FCBE9C0E1506F468",
+  "slicesDone": 3,
+  "sliceReports": [
+    {
+      "summary": "Slice 1 of 3 (Rust core). Characterization tests for today\u0027s check result and Check view were added and passed before any app code changed. Added: run_check_recorded with RunFacts (stopped, failed, file limit, per-rule counts); per-rule counts taken before the 500-finding cut; Deserialize on the saved result types; built-in rule areas (areas.rs); atomic file replace (shared/atomic.rs); and the history store (history.rs: record, 100 reports and 1,000 summaries, prune removed workspaces, 20 per page, open a report, trend points, never writes over an unreadable index). quality_run_check does not record yet and no history commands are registered: those belong to later slices.\n\nChecks run: npm run build, cargo fmt and clippy --all-targets -D warnings are clean; the 74 quality window tests pass. The full cargo test has one failure that this step did not cause: tests/browser.rs a5_the_application_version_is_not_bumped expects version 4.0.5 while the repository is at 4.0.12 (no manifest was changed here, and the file is outside the design scope). Every other Rust test passes. The full window suite was not run.",
+      "tests": [
+        {
+          "name": "a5_characterization_a_finished_check_result_keeps_its_shape",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "A5"
+          ]
+        },
+        {
+          "name": "A5: opens on Check with the three modes, uncommitted chosen, no report and no run",
+          "file": "src/features/quality/QualityTab.characterization.test.tsx",
+          "requirements": [
+            "A5"
+          ]
+        },
+        {
+          "name": "a1_every_shipped_rule_has_an_area_and_its_findings_are_counted_there",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "A1"
+          ]
+        },
+        {
+          "name": "a2_an_unreadable_history_is_reported_and_never_written_over",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "A2"
+          ]
+        },
+        {
+          "name": "r1_every_kind_of_finished_check_is_saved_and_reads_back_whole",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_a_check_without_a_report_or_of_a_removed_workspace_saves_nothing",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_checks_of_two_workspaces_finishing_together_are_both_saved_and_rules_are_untouched",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_r3_a_run_reports_whether_it_was_stopped_or_had_failed_batches",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R1",
+            "R3"
+          ]
+        },
+        {
+          "name": "r2_counts_per_rule_are_taken_before_the_list_is_cut",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_only_the_newest_reports_are_kept_and_older_checks_keep_their_summary",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_r4_past_a_thousand_checks_the_oldest_is_gone",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R2",
+            "R4"
+          ]
+        },
+        {
+          "name": "r2_what_was_not_checked_stays_short_however_many_files_were_missed",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_removed_workspace_loses_its_history",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_workspace_id_that_is_no_file_name_stays_inside_the_history_folder",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r3_only_whole_checks_of_the_project_are_plotted_oldest_first",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "r3_an_area_with_no_rules_is_a_gap_not_a_zero",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "r4_pages_hold_twenty_newest_first_without_opening_a_report",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R4"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Slice 2 of the build. quality_run_check now saves a finished check before returning it (check_and_record): the configured workspaces are read after the check, and a save failure is logged without changing the result. Added and registered the history page, report and trends commands, their types and calls in src/api/quality.ts, a per-workspace saved counter in checkRuns, Outcome.tsx (moved out of QualityControls), SavedReport.tsx, and LatestSaved.tsx, which shows the newest saved report in the Check view when nothing is in memory (one index read and one report read, only while visible). Existing window test mocks gained the new history calls. npm run lint, the Quality window tests, cargo clippy, and cargo test for quality, quality_history and lib_wiring_characterization pass; npm run build and the full window suite (2601 tests) passed before a last small change to LatestSaved.tsx, after which lint and the Quality and task tests were rerun. rustfmt was not run on the new or changed core files because the command needed approval, so formatting is unverified. The full core test suite was not run.",
+      "tests": [
+        {
+          "name": "r1_r2_a_finished_check_is_saved_once_unless_its_workspace_was_removed_while_it_ran",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R1",
+            "R2"
+          ]
+        },
+        {
+          "name": "r1_a_history_that_cannot_be_written_leaves_the_result_as_it_was",
+          "file": "src-tauri/tests/quality.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_every_kind_of_finished_check_is_saved_and_reads_back_whole",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_a_check_without_a_report_or_of_a_removed_workspace_saves_nothing",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r1_checks_of_two_workspaces_finishing_together_are_both_saved_and_rules_are_untouched",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "r2_only_the_newest_reports_are_kept_and_older_checks_keep_their_summary",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_r4_past_a_thousand_checks_the_oldest_is_gone",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R2",
+            "R4"
+          ]
+        },
+        {
+          "name": "r2_what_was_not_checked_stays_short_however_many_files_were_missed",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "r2_a_removed_workspace_loses_its_history",
+          "file": "src-tauri/tests/quality_history.rs",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R1: a tab with nothing in memory shows the newest saved report with its type and time",
+          "file": "src/features/quality/SavedReport.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a stopped check with failed parts is labelled so",
+          "file": "src/features/quality/SavedReport.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R1: a history that cannot be read is said, never shown as no checks",
+          "file": "src/features/quality/SavedReport.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R2: a check whose full report was dropped still shows its summary",
+          "file": "src/features/quality/SavedReport.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R2: a check that is gone says it is no longer kept",
+          "file": "src/features/quality/SavedReport.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        },
+        {
+          "name": "R1/R2/R4 calls its command with the core\u0027s argument names",
+          "file": "src/api/quality.test.ts",
+          "requirements": [
+            "R1",
+            "R2",
+            "R4"
+          ]
+        }
+      ],
+      "kickbacks": []
+    },
+    {
+      "summary": "Slice 3 is built: History and Trends views in the Quality tab (R3, R4, A3, A4, A6), on top of the earlier slices\u0027 saving and history commands. History is a paged list of 20, newest first, that opens a saved report and returns to the same page. A check finishing meanwhile refreshes the list but not the opened report. Trends shows one graph each for Security, Health and Efficiency, 50 checks at a time. Severities differ by dash and marker shape, areas with no rules leave gaps, partly checked points have a focusable diamond stating what was missed, findings from rules with no area are counted in words, and the values are also available as a table. A shared useSavedRead hook and DetailPane avoid repeating code. Added jattac.libs.web.responsive-table 0.23.0; npm needed --legacy-peer-deps because of a conflict that was already there (zest-tabs does not accept framer-motion 14). That table makes rows focusable but ignores Enter and Space, despite its docs, so HistoryView handles those keys. In src/App.quality.test.tsx the tab-list filter now also excludes the two new inner views. Checks: npm run build, core tests quality (87) and quality_history (13), clippy and cargo fmt --check pass. The full window suite ran 2624 of 2625 passing; the failure was in src/App.revision1.test.tsx (Git tab). Rerun alone, that file failed 2 and then 1 of 16, on differing tests; it does not reference the quality feature and was not changed, so it looks flaky. After the full run only the marker\u0027s touch area changed, and the type check and TrendsView tests were rerun. The real-browser look of the table and graphs was not checked by eye.",
+      "tests": [
+        {
+          "name": "R4: 45 checks make pages of 20, 20 and 5",
+          "file": "src/features/quality/HistoryView.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a row shows the time, type, rating, counts and what went wrong",
+          "file": "src/features/quality/HistoryView.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: exactly 20 checks make one page and no page buttons",
+          "file": "src/features/quality/HistoryView.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: opening a row by keyboard shows its report, and back returns to the same page",
+          "file": "src/features/quality/HistoryView.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a check finishing meanwhile appears in the list but leaves the opened report",
+          "file": "src/features/quality/HistoryView.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: an entry trimmed meanwhile says it is no longer kept",
+          "file": "src/features/quality/HistoryView.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a report that cannot be opened is said and can be tried again",
+          "file": "src/features/quality/HistoryView.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: says it is loading, then that nothing has been saved",
+          "file": "src/features/quality/HistoryView.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "R4: a history that cannot be read is an error, not an empty list",
+          "file": "src/features/quality/HistoryView.test.tsx",
+          "requirements": [
+            "R4"
+          ]
+        },
+        {
+          "name": "A4: on a narrow window the list is still readable and opens by touch",
+          "file": "src/features/quality/HistoryView.test.tsx",
+          "requirements": [
+            "A4",
+            "R4"
+          ]
+        },
+        {
+          "name": "R3/R4: the tab offers Trends and History, each read only once visited",
+          "file": "src/features/quality/HistoryView.test.tsx",
+          "requirements": [
+            "R3",
+            "R4"
+          ]
+        },
+        {
+          "name": "R3: three graphs each show the three checks of one day as separate points",
+          "file": "src/features/quality/TrendsView.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: a partly checked point has its own focusable marker that states what was missed",
+          "file": "src/features/quality/TrendsView.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: an area with no rules draws no point there",
+          "file": "src/features/quality/TrendsView.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: the values are also there as a table",
+          "file": "src/features/quality/TrendsView.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: with no qualifying check it says to run one, with one that a second is needed",
+          "file": "src/features/quality/TrendsView.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "A3: says how many findings are on no graph",
+          "file": "src/features/quality/TrendsView.test.tsx",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "A6: 120 checks are shown 50 at a time, and Earlier and Later reach all of them",
+          "file": "src/features/quality/TrendsView.test.tsx",
+          "requirements": [
+            "A6"
+          ]
+        },
+        {
+          "name": "R3: says it is loading, reports a history that cannot be read, and reads again on request",
+          "file": "src/features/quality/TrendsView.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: a hidden view reads nothing",
+          "file": "src/features/quality/TrendsView.test.tsx",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: an area with no rules is a gap, never a zero",
+          "file": "src/features/quality/trendModel.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "R3: a partly checked point is marked at its highest value and says what was missed",
+          "file": "src/features/quality/trendModel.test.ts",
+          "requirements": [
+            "R3"
+          ]
+        },
+        {
+          "name": "A6: 1,000 points are drawn 50 at a time, newest first, and every one is reachable",
+          "file": "src/features/quality/trendModel.test.ts",
+          "requirements": [
+            "A6"
+          ]
+        },
+        {
+          "name": "A3: counts the newest plotted check\u0027s findings from rules with no area",
+          "file": "src/features/quality/trendModel.test.ts",
+          "requirements": [
+            "A3"
+          ]
+        },
+        {
+          "name": "R1: a tab with nothing in memory shows the newest saved report with its type and time",
+          "file": "src/features/quality/SavedReport.test.tsx",
+          "requirements": [
+            "R1"
+          ]
+        },
+        {
+          "name": "R2: a check whose full report was dropped still shows its summary",
+          "file": "src/features/quality/SavedReport.test.tsx",
+          "requirements": [
+            "R2"
+          ]
+        }
+      ],
+      "kickbacks": []
+    }
+  ],
+  "revisionsUsed": 6,
+  "requirementKickbacks": 0,
+  "planReviewRounds": 1,
+  "planConflictHashes": [
+    "7745804EA8A8B3BE"
+  ],
+  "sizeApproved": false,
+  "lastPlanConflicts": [],
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2027-01-01T11:22:13.3720667+00:00",
+      "outcome": "conflicts",
+      "conflicts": [
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it adds quality/history.rs, which its own scope does not allow.",
+          "evidence": "its impact (adds) names quality/history.rs; the scope is src-tauri/src/features/quality/history.rs, src-tauri/src/features/quality/history_commands.rs, src-tauri/src/features/quality/areas.rs, src-tauri/src/features/quality/mod.rs, src-tauri/src/features/quality/commands.rs, src-tauri/src/features/quality/report.rs, src-tauri/src/features/quality/findings.rs, src-tauri/src/shared/atomic.rs, src-tauri/src/shared/mod.rs, src-tauri/src/lib.rs, src-tauri/tests/quality*.rs, src/api/quality.ts, src/api/quality.test.ts, src/features/quality/**, src/App.quality.test.tsx, src/App.quality.characterization.test.tsx, package.json, package-lock.json."
+        },
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/src/features/quality/commands.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/src/features/quality/commands.rs:; the scope is src-tauri/src/features/quality/history.rs, src-tauri/src/features/quality/history_commands.rs, src-tauri/src/features/quality/areas.rs, src-tauri/src/features/quality/mod.rs, src-tauri/src/features/quality/commands.rs, src-tauri/src/features/quality/report.rs, src-tauri/src/features/quality/findings.rs, src-tauri/src/shared/atomic.rs, src-tauri/src/shared/mod.rs, src-tauri/src/lib.rs, src-tauri/tests/quality*.rs, src/api/quality.ts, src/api/quality.test.ts, src/features/quality/**, src/App.quality.test.tsx, src/App.quality.characterization.test.tsx, package.json, package-lock.json."
+        },
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/src/features/quality/mod.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/src/features/quality/mod.rs:; the scope is src-tauri/src/features/quality/history.rs, src-tauri/src/features/quality/history_commands.rs, src-tauri/src/features/quality/areas.rs, src-tauri/src/features/quality/mod.rs, src-tauri/src/features/quality/commands.rs, src-tauri/src/features/quality/report.rs, src-tauri/src/features/quality/findings.rs, src-tauri/src/shared/atomic.rs, src-tauri/src/shared/mod.rs, src-tauri/src/lib.rs, src-tauri/tests/quality*.rs, src/api/quality.ts, src/api/quality.test.ts, src/features/quality/**, src/App.quality.test.tsx, src/App.quality.characterization.test.tsx, package.json, package-lock.json."
+        },
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/src/features/quality/report.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/src/features/quality/report.rs:; the scope is src-tauri/src/features/quality/history.rs, src-tauri/src/features/quality/history_commands.rs, src-tauri/src/features/quality/areas.rs, src-tauri/src/features/quality/mod.rs, src-tauri/src/features/quality/commands.rs, src-tauri/src/features/quality/report.rs, src-tauri/src/features/quality/findings.rs, src-tauri/src/shared/atomic.rs, src-tauri/src/shared/mod.rs, src-tauri/src/lib.rs, src-tauri/tests/quality*.rs, src/api/quality.ts, src/api/quality.test.ts, src/features/quality/**, src/App.quality.test.tsx, src/App.quality.characterization.test.tsx, package.json, package-lock.json."
+        },
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/src/features/quality/findings.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/src/features/quality/findings.rs:; the scope is src-tauri/src/features/quality/history.rs, src-tauri/src/features/quality/history_commands.rs, src-tauri/src/features/quality/areas.rs, src-tauri/src/features/quality/mod.rs, src-tauri/src/features/quality/commands.rs, src-tauri/src/features/quality/report.rs, src-tauri/src/features/quality/findings.rs, src-tauri/src/shared/atomic.rs, src-tauri/src/shared/mod.rs, src-tauri/src/lib.rs, src-tauri/tests/quality*.rs, src/api/quality.ts, src/api/quality.test.ts, src/features/quality/**, src/App.quality.test.tsx, src/App.quality.characterization.test.tsx, package.json, package-lock.json."
+        },
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src-tauri/src/lib.rs:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src-tauri/src/lib.rs:; the scope is src-tauri/src/features/quality/history.rs, src-tauri/src/features/quality/history_commands.rs, src-tauri/src/features/quality/areas.rs, src-tauri/src/features/quality/mod.rs, src-tauri/src/features/quality/commands.rs, src-tauri/src/features/quality/report.rs, src-tauri/src/features/quality/findings.rs, src-tauri/src/shared/atomic.rs, src-tauri/src/shared/mod.rs, src-tauri/src/lib.rs, src-tauri/tests/quality*.rs, src/api/quality.ts, src/api/quality.test.ts, src/features/quality/**, src/App.quality.test.tsx, src/App.quality.characterization.test.tsx, package.json, package-lock.json."
+        },
+        {
+          "requirement": "R1",
+          "against": "design",
+          "kind": "scope",
+          "owner": "design",
+          "why": "The design says it touches src/api/quality.ts:, which its own scope does not allow.",
+          "evidence": "its impact (touches) names src/api/quality.ts:; the scope is src-tauri/src/features/quality/history.rs, src-tauri/src/features/quality/history_commands.rs, src-tauri/src/features/quality/areas.rs, src-tauri/src/features/quality/mod.rs, src-tauri/src/features/quality/commands.rs, src-tauri/src/features/quality/report.rs, src-tauri/src/features/quality/findings.rs, src-tauri/src/shared/atomic.rs, src-tauri/src/shared/mod.rs, src-tauri/src/lib.rs, src-tauri/tests/quality*.rs, src/api/quality.ts, src/api/quality.test.ts, src/features/quality/**, src/App.quality.test.tsx, src/App.quality.characterization.test.tsx, package.json, package-lock.json."
+        }
+      ],
+      "resolution": "Sent back to the architect, who revised the design to settle it. The next check found the plan consistent."
+    },
+    {
+      "number": 2,
+      "at": "2027-01-01T11:24:45.6630615+00:00",
+      "outcome": "consistent",
+      "conflicts": [],
+      "resolution": ""
+    }
+  ],
+  "planCheck": "consistent",
+  "planWaivedRules": [],
+  "setAsideRequirements": [],
+  "reusedChecks": {},
+  "tensionPair": [],
+  "tensionDiagnoses": {},
+  "specialists": [],
+  "specialistsDone": [],
+  "specialistCallbacks": 0,
+  "specialistHashes": {},
+  "ran": [
+    "define",
+    "design",
+    "build",
+    "challenge",
+    "prove"
+  ],
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r3-add6.json",
+    "design/architect": "artifacts/02-design/architect-r3.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r3.json",
+    "design/arbiter": "artifacts/02-design/arbiter-r3.json",
+    "build/developer": "artifacts/03-build/developer-r7.json",
+    "challenge/security": "artifacts/04-challenge/security-r8.json",
+    "challenge/reviewer": "artifacts/04-challenge/reviewer-r7.json",
+    "challenge/qa": "artifacts/04-challenge/qa-r1.json",
+    "build/arbiter": "artifacts/03-build/arbiter-r8.json"
+  },
+  "extraRounds": 6,
+  "queueIds": [
+    "SEC-1",
+    "QA-1",
+    "REV-1",
+    "CHK-tauri-web-tests"
+  ],
+  "focusFindingId": "QA-1",
+  "itemShift": 5,
+  "passStamps": {
+    "package.json": "2021:639344013379796775",
+    "src-tauri/src/features/quality/areas.rs": "1052:639343997200645567",
+    "src-tauri/src/features/quality/commands.rs": "14884:639344029258387336",
+    "src-tauri/src/features/quality/findings.rs": "6491:639343997847594533",
+    "src-tauri/src/features/quality/history.rs": "18152:639344053883909826",
+    "src-tauri/src/features/quality/history_commands.rs": "2469:639344029993590711",
+    "src-tauri/src/features/quality/mod.rs": "17609:639344053874142372",
+    "src-tauri/src/features/quality/report.rs": "3709:639343997919534297",
+    "src-tauri/src/lib.rs": "23111:639344030516205767",
+    "src-tauri/src/shared/atomic.rs": "993:639343997224491169",
+    "src-tauri/src/shared/mod.rs": "123:639343997780230566",
+    "src-tauri/tests/quality.rs": "106465:639344053954480995",
+    "src-tauri/tests/quality_history.rs": "20157:639344030095337095",
+    "src/api/quality.test.ts": "2290:639344007215936267",
+    "src/api/quality.ts": "5652:639344007198489258",
+    "src/App.quality.test.tsx": "10750:639344018255336122",
+    "src/App.revision1.test.tsx": "32406:639344048634826700",
+    "src/features/quality/chartLibrary.test.ts": "1625:639344014944564426",
+    "src/features/quality/checkRuns.ts": "5950:639344007252418978",
+    "src/features/quality/HistoryView.test.tsx": "9587:639344017353530722",
+    "src/features/quality/HistoryView.tsx": "6162:639344017109916304",
+    "src/features/quality/LatestSaved.tsx": "1368:639344014145804780",
+    "src/features/quality/Outcome.tsx": "2867:639344014780587394",
+    "src/features/quality/Quality.module.css": "6043:639344014923065521",
+    "src/features/quality/QualityControls.tsx": "8283:639344014808919090",
+    "src/features/quality/QualityReport.tsx": "4195:639344015211106492",
+    "src/features/quality/QualityTab.characterization.test.tsx": "1858:639344007345885187",
+    "src/features/quality/QualityTab.test.tsx": "32494:639344007364607720",
+    "src/features/quality/QualityTab.tsx": "7650:639344014884805354",
+    "src/features/quality/reportModel.ts": "2616:639344014706289048",
+    "src/features/quality/SavedReport.test.tsx": "5470:639344007480021098",
+    "src/features/quality/SavedReport.tsx": "2437:639344014758018629",
+    "src/features/quality/TrendChart.tsx": "5175:639344022239023905",
+    "src/features/quality/trendModel.test.ts": "2147:639344015257341709",
+    "src/features/quality/trendModel.ts": "2313:639344014460888930",
+    "src/features/quality/TrendsView.test.tsx": "6697:639344016666763146",
+    "src/features/quality/TrendsView.tsx": "4390:639344014653933792",
+    "src/features/quality/useSavedRead.tsx": "2682:639344014117164038"
+  },
+  "scopeRestored": [],
+  "configStamp": "639343987692112072",
+  "scopePush": false,
+  "acceptCut": false,
+  "hostStamps": {
+    "REV-1": "17601:639343997575092111",
+    "QA-1": "16792:639344007147153737",
+    "SEC-1": "17601:639343997575092111"
+  },
+  "verifying": [],
+  "settled": 0,
+  "confirmedSettles": 0,
+  "falseSettles": 0,
+  "preflightCalls": 0,
+  "groupRiders": [],
+  "groupHits": 0,
+  "groupMisses": 0,
+  "fullChecksRequired": [],
+  "scopedChecks": [],
+  "scopedFiles": 0,
+  "provedChecks": [],
+  "buildRanSincePass": false,
+  "fixFiles": {
+    "SEC-1": [
+      "src-tauri/src/features/quality/commands.rs",
+      "src-tauri/src/features/quality/history.rs",
+      "src-tauri/src/features/quality/history_commands.rs",
+      "src-tauri/src/lib.rs",
+      "src-tauri/tests/quality_history.rs"
+    ],
+    "CHK-tauri-web-tests": [
+      "src/App.revision1.test.tsx"
+    ],
+    "REV-1": [
+      "src-tauri/src/features/quality/history.rs",
+      "src-tauri/src/features/quality/mod.rs",
+      "src-tauri/tests/quality.rs"
+    ]
+  },
+  "acceptedByYou": [],
+  "appAcceptsLoaded": true,
+  "claimedBuilt": [],
+  "confirmedBuilt": 0,
+  "builtWrong": 0,
+  "canaryPasses": 1,
+  "parked": [
+    {
+      "findingId": "QA-1",
+      "round": 4,
+      "attempts": 2,
+      "why": "QA-1 [R3] Deleting line 428 would save a run that hit the file limit (with no oversized file) as fully checked and plot it unmarked. Deleting the not_ready term would plot a whole-project check with unrun batches as a complete one. No test would fail in either case. Add core tests that drive a real run into each state and assert the facts, or the saved entry\u0027s partly and failed flags and its presence in or absence from trends. Sent to the developer 2 time(s). The developer was given the revision limit for one problem and Challenge still found it open. The developer said: QA-1 needed no further change in this round: the core tests that close it are already in src-tauri/tests/quality.rs. r1_a_change_over_the_file_limit_never_reads_as_a_complete_check drives a real capped run through run_check_recorded and asserts file_limit is set and stopped and failed are not. r3_a_run_hakiri_stopped_being_ready_for_is_saved_as_failed_and_not_plotted makes Hakiri not ready after o \u2026(truncated) What Challenge saw: Line 428 \u0060facts.file_limit = range.capped\u0060 is never proven: no test runs a real capped check through run_check_recorded or check_and_record. The only core assertion is \u0060!facts.file_limit\u0060 (tests/quality.rs:2821), and r3_only_whole_checks_of_the_project_are_plotted_oldest_first sets \u0060capped.1.file_limit = true\u0060 by hand (tests/quality_history.rs:340). r1_a_change_over_the_file_limit_never_reads_as_a \u2026(truncated) It was parked, not dropped: the other problems were fixed first, and you are asked about it once, here.",
+      "waiting": false
+    }
+  ],
+  "reviewPasses": 4,
+  "costUsd": 0,
+  "budgetUsd": 10,
+  "agentCalls": 24,
+  "modelCalls": {
+    "claude-sonnet-5-6": 24
+  },
+  "startedAt": "2027-01-01T11:13:05.1387347+00:00",
+  "updatedAt": "2027-01-01T13:17:57.6091958+00:00",
+  "findings": [
+    {
+      "id": "CHK-tauri-rust-tests",
+      "source": "check:tauri-rust-tests",
+      "cites": "TAU-011",
+      "severity": "advisory",
+      "description": "Check \u0027Core: tests\u0027 is failing.",
+      "file": "",
+      "evidence": "Not run again: nothing it looks at has changed since it failed on 2027-01-01 13:09.\n\u2026\n\r\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a5_the_capabilities_are_narrowed_not_widened ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (15824) panicked at tests\\browser.rs:638:5:\r\nCargo.toml keeps the 4.0.5 version: version = \u00224.0.12\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n   Compiling tinkerdeck v4.0.12 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 42.39s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/f9b441ba2ef8964d\\out\\tinkerdeck_lib-f9b441ba2ef8964d.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/276274a118a3edf1\\out\\tdk-276274a118a3edf1.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/cf7c31ea274acc2e\\out\\tinkerdeck-cf7c31ea274acc2e.exe)\r\n     Running tests\\batching.rs (src-tauri\\target\\debug\\build\\tinkerdeck/227173c4f95d1714\\out\\batching-227173c4f95d1714.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ca54af32df37c901\\out\\browser-ca54af32df37c901.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "status": "advisory",
+      "raisedRound": 1,
+      "note": "It was already failing before this run started, so it does not block this feature.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-1",
+      "source": "reviewer",
+      "cites": "R2",
+      "severity": "blocking",
+      "description": "R2 requires the summary to hold the commit of a \u0027since\u0027 check. It holds the typed ref instead. A branch or HEAD moves afterwards, so the history no longer says which commit was checked against, and two entries reading \u0027Changes since a commit (HEAD)\u0027 can mean different commits. Resolve the ref to its commit id when the check runs (the rev-parse already made in resolve_snapshot returns it) and save that id, with the typed name beside it if wanted. Add a test that runs a check since a branch name and asserts the saved commit is the id.",
+      "file": "src-tauri/src/features/quality/history.rs",
+      "line": 506,
+      "evidence": "summarise() stores \u0060Mode::Since(commit) =\u003E (CheckKind::Since, Some(commit.clone()))\u0060, and that string is whatever the person typed. The window offers \u0027Or type a commit id or branch\u0027 (src/features/quality/QualityControls.tsx), Mode::parse accepts any such name (range.rs:42-46), and range::resolve_snapshot only checks it with \u0060rev-parse --verify\u0060 (range.rs:231-232) without keeping the resolved id. A check since \u0060main\u0060 or \u0060HEAD\u0060 is saved with commit = \u0022main\u0022/\u0022HEAD\u0022, and checkType() (SavedReport.tsx) shows that name in the history row and on the saved report.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 7,
+      "note": "src-tauri/src/features/quality/mod.rs (check): a Mode::Since name is resolved with \u0060rev-parse --verify --quiet \u003Cname\u003E^{commit}\u0060 before range resolution; the id replaces the name in the mode used for the range and diffs, and is stored in RunFacts.commit. history.rs summarise() saves facts.commit for a \u0027since\u0027 check, and SavedReport.tsx checkType() shortens a 40-character id for display. An unresolved name is left as typed, so range::resolve_snapshot still gives the same \u0027was not found\u0027 message. Test r2_a_check_since_a_branch_saves_the_commit_id_it_was_made_against (src-tauri/tests/quality.rs:2917) checks since a branch and asserts the saved commit is the 40-character id. Verified by reading the code and test; I did not rerun the tests.",
+      "repeats": 0
+    },
+    {
+      "id": "REV-2",
+      "source": "reviewer",
+      "cites": "R1",
+      "severity": "advisory",
+      "description": "Consider skipping the prune while the config is locked (ConfigStatus.locked), since the list of workspaces is not trustworthy then.",
+      "file": "src-tauri/src/features/quality/history.rs",
+      "line": 378,
+      "evidence": "prune() runs remove_dir_all on every history folder whose id is not in known_ids. When tinkerdeck.json is corrupt, ConfigStore::load (config.rs:108-123) uses the older .bak, which can lack a recently added workspace; opening another workspace\u0027s History then deletes that workspace\u0027s saved checks, even though the corrupt main file is kept for recovery.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "REV-3",
+      "source": "reviewer",
+      "cites": "PERF-001",
+      "severity": "advisory",
+      "description": "Skip the report read when the newest entry id and the saved count have not changed, or do not re-read on re-activation alone.",
+      "file": "src/features/quality/LatestSaved.tsx",
+      "line": 22,
+      "evidence": "useSavedRead\u0027s effect depends on \u0060active\u0060, so every time the Check view\u0027s tab is shown again it calls historyPage (parses an index of up to 1,000 entries) and then historyReport (parses the index again and sends a report of up to 500 findings over IPC), after which \u0060same\u0060 discards the answer when the id is unchanged.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "REV-4",
+      "source": "reviewer",
+      "cites": "R1",
+      "severity": "advisory",
+      "description": "The report is still in History, but the Check view could keep offering it as the earlier result.",
+      "file": "src/features/quality/QualityControls.tsx",
+      "line": 171,
+      "evidence": "LatestSaved renders only when \u0060!running \u0026\u0026 !result \u0026\u0026 !finished\u0060. After a restart the saved report is shown; pressing Run check and getting \u0027Nothing to check\u0027, a failure or a cancel sets \u0060result\u0060 while \u0060finished\u0060 is null, so the saved report leaves the Check view with no \u0027Show earlier result\u0027 button until the tab is closed and reopened.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "REV-5",
+      "source": "reviewer",
+      "cites": "R3",
+      "severity": "advisory",
+      "description": "Say in the figure that no rules of this area were in force, so an empty graph is not read as zero findings.",
+      "file": "src/features/quality/TrendChart.tsx",
+      "line": 56,
+      "evidence": "When an area is null for every drawn point (no rules of that area were in force), chartRows gives all-null rows and the figure shows an empty grid and legend with no words. Only the optional values table says \u0027No rules\u0027.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "REV-6",
+      "source": "reviewer",
+      "cites": "TAU-012",
+      "severity": "advisory",
+      "description": "The Check view is blank while the last result loads. Reuse ReadProblem and show a loading line.",
+      "file": "src/features/quality/LatestSaved.tsx",
+      "line": 36,
+      "evidence": "LatestSaved ignores useSavedRead\u0027s \u0060loading\u0060 and offers no retry on \u0060problem\u0060, unlike HistoryView and TrendsView, which use a loading line and ReadProblem.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-1",
+      "source": "qa",
+      "cites": "R3",
+      "severity": "blocking",
+      "description": "Deleting line 428 would save a run that hit the file limit (with no oversized file) as fully checked and plot it unmarked. Deleting the not_ready term would plot a whole-project check with unrun batches as a complete one. No test would fail in either case. Add core tests that drive a real run into each state and assert the facts, or the saved entry\u0027s partly and failed flags and its presence in or absence from trends.",
+      "file": "src-tauri/src/features/quality/mod.rs",
+      "line": 426,
+      "evidence": "Line 428 \u0060facts.file_limit = range.capped\u0060 is never proven: no test runs a real capped check through run_check_recorded or check_and_record. The only core assertion is \u0060!facts.file_limit\u0060 (tests/quality.rs:2821), and r3_only_whole_checks_of_the_project_are_plotted_oldest_first sets \u0060capped.1.file_limit = true\u0060 by hand (tests/quality_history.rs:340). r1_a_change_over_the_file_limit_never_reads_as_a_complete_check uses run_check, which drops the facts. Line 427 has the same gap: \u0060|| not_ready.is_some()\u0060 is never exercised. r1_r3_a_run_reports_whether_it_was_stopped_or_had_failed_batches covers only an ordinary failed batch (failing_on), not Hakiri becoming not ready after some batches succeeded.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 8,
+      "note": "Ruled by the arbiter: R3 is covered by tests of the two states QA-1 names. In src-tauri/tests/quality.rs, r1_a_change_over_the_file_limit_never_reads_as_a_complete_check runs run_check_recorded over more than MAX_RANGE_FILES files and asserts facts.file_limit (line 317), so removing \u0060facts.file_limit = range.capped\u0060 (mod.rs:445) would fail it; history.rs:515 turns that fact into the saved entry\u0027s partly flag. r3_a_run_hakiri_stopped_being_ready_for_is_saved_as_failed_and_not_plotted runs check_and_record with Hakiri not ready after one good batch and asserts the entry is failed and trends are empty, so removing the not_ready term (mod.rs:444) would fail it. This was judged by reading the code and tests; the tests were not re-run.",
+      "repeats": 0
+    },
+    {
+      "id": "QA-2",
+      "source": "qa",
+      "cites": "R1",
+      "severity": "advisory",
+      "description": "Assert from inside the progress callback that history is unchanged while the run is in flight, and change the known ids there to prove a workspace removed mid-run is not saved.",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 2858,
+      "evidence": "No test covers the edge case \u0027Closing the app while a check runs saves nothing for that check and leaves earlier history intact\u0027. The check_and_record tests look at history only after the run returns. The removed-workspace case passes a constant closure, so it would still pass if the ids were read before the check rather than after.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-3",
+      "source": "qa",
+      "cites": "R1",
+      "severity": "advisory",
+      "description": "Name R1 on that test, or add an R1 test that asserts one runCheck call after reopening.",
+      "file": "src/features/quality/QualityTab.test.tsx",
+      "line": 172,
+      "evidence": "The edge case \u0027Reopening the tab while a check is still running shows it as running and does not start a second one\u0027 is covered only by a test named A4 (an earlier feature\u0027s id), not R1. It does not assert that runCheck was called exactly once.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-4",
+      "source": "qa",
+      "cites": "R3",
+      "severity": "advisory",
+      "description": "The edge case \u0027graphs include checks ... whose full report has been dropped\u0027 is unproven: limiting trends to the newest 100 would pass every test.",
+      "file": "src-tauri/tests/quality_history.rs",
+      "line": 326,
+      "evidence": "No test calls trends() on an entry whose full report has been dropped. The R2 trimming test saves MAX_REPORTS \u002B 1 checks but never reads trends, and its oldest entry is a stopped \u0027since\u0027 check.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-5",
+      "source": "qa",
+      "cites": "R3",
+      "severity": "advisory",
+      "description": "Render the view with 1,000 points at 360px under an R3 name and assert that 50 are drawn per graph.",
+      "file": "src/features/quality/trendModel.test.ts",
+      "line": 35,
+      "evidence": "The 1,000-point edge case is covered only by windowOf(points(1000)) in a test named A6. No R3 test renders TrendsView with 1,000 points or at a narrow width.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-6",
+      "source": "qa",
+      "cites": "R2",
+      "severity": "advisory",
+      "description": "\u0027Which rules were in force with their area and severity\u0027 could be stored wrongly, for example every summary pointing at the first rule set or a wrong severity, without a test failing. Later revisions depend on this data.",
+      "file": "src-tauri/src/features/quality/history.rs",
+      "line": 200,
+      "evidence": "No test saves two checks with different rule sets and reads each one\u0027s rules back, and none reads the stored rule id or severity. rules_by_area is asserted only where every entry shares one set.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-7",
+      "source": "qa",
+      "cites": "R4",
+      "severity": "advisory",
+      "description": "After the second run, press Back and assert that the new row or page count is shown.",
+      "file": "src/features/quality/HistoryView.test.tsx",
+      "line": 149,
+      "evidence": "\u0027a check finishing meanwhile appears in the list\u0027 asserts only that historyPage was called again. It never goes back to the list to see the new entry or the new total.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "QA-8",
+      "source": "qa",
+      "cites": "R1",
+      "severity": "advisory",
+      "description": "If the workspace stops being a git repository or holds no code, or availability fails, the Check view no longer shows the saved report. It is still reachable under History.",
+      "file": "src/features/quality/QualityTab.tsx",
+      "line": 156,
+      "evidence": "QualityControls, and LatestSaved inside it, renders only when availability has no reason and no error.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "SEC-1",
+      "source": "security",
+      "cites": "R1",
+      "severity": "blocking",
+      "description": "Saved history is deleted by inference (id not in the current list) instead of on removal. With a damaged config recovered from .bak, opening History or Trends, or finishing a check, permanently deletes the history of any workspace missing from the backup, even though the user can still repair the config file and get that workspace back (breaks R1: saved results still shown after restart). It also misses the R2 edge case \u0027Removing a workspace removes its saved history\u0027. Fix: never prune while the config is locked or was recovered from a backup (ConfigStore::status().locked), and remove a workspace\u0027s history when the removal is saved (from save_workspaces, through a small adapter). Add tests for both.",
+      "file": "src-tauri/src/features/quality/history.rs",
+      "line": 363,
+      "evidence": "prune() runs remove_dir_all on every folder under quality-history/ whose workspace id is not in the loaded config. record() (history.rs:190) and open() (history.rs:325, used by page, report and trends) call it. The loaded config is not always the real list: ConfigStore::load (src-tauri/src/config.rs:108-124) falls back to tinkerdeck.json.bak when the main file does not parse. The .bak is the previous save, so it can lack recently added workspaces, and the store is then locked to protect the user\u0027s data. known_ids() (quality/commands.rs:202) ignores that lock. The same inference also delays real removal: save_workspaces (src-tauri/src/commands.rs:91-99) does not touch history, so a removed workspace\u0027s reports stay on disk until some later history read or saved check, and forever if the last workspace was removed.",
+      "status": "fixed",
+      "raisedRound": 1,
+      "fixedRound": 2,
+      "note": "The inferred prune is gone: record, page, report and trends delete no workspace folders. History is removed only by save_forgetting_removed (src-tauri/src/features/quality/history.rs:228), which deletes ids listed before a save and absent after it. A refused (locked) save leaves the list unchanged, and ids missing from a .bak-recovered config are never in the \u0027before\u0027 list. It is wired to the window\u0027s save_workspaces by forget_removed (history_commands.rs:25, lib.rs:363), so removing even the last workspace deletes at once. The other set_workspaces caller (engine.rs:496, add) only appends. Tests r2_saving_a_removal_deletes_that_workspaces_history_at_once and r1_r2_a_config_recovered_from_its_backup_deletes_no_history (src-tauri/tests/quality_history.rs:322 and 343) cover both cases; they were read, not run.",
+      "repeats": 0
+    },
+    {
+      "id": "SEC-2",
+      "source": "security",
+      "cites": "USR-003",
+      "severity": "advisory",
+      "description": "A secret quoted in a suggested fix now stays on disk for up to 100 checks, even after it is removed from the project. R1 and R2 require findings to be saved, so this is not blocking. Consider masking reason and fix with the existing secret screen before saving.",
+      "file": "src-tauri/src/features/quality/history.rs",
+      "line": 197,
+      "evidence": "record() writes the whole CheckResult, including each finding\u0027s reason and fix (free text from the model, fix up to 200 characters), to quality-history/\u003Cworkspace\u003E/reports/\u003Cid\u003E.json in plain text. A check the user confirmed with accept_secrets, or a no-hardcoded-secrets finding, can carry a quoted secret in that text. Before this change it was only held in memory.",
+      "status": "advisory",
+      "raisedRound": 1,
+      "repeats": 0
+    },
+    {
+      "id": "CHK-tauri-web-tests",
+      "source": "check:tauri-web-tests",
+      "cites": "TAU-011",
+      "severity": "blocking",
+      "description": "Automated check \u0027Window: tests, with coverage\u0027 failed.",
+      "file": "",
+      "evidence": "Failed twice in a row, so this is not a one-off.\n\u2026\n  \u003C/span\u003E\r\n  \u003Cbutton\r\n    aria-label=\u0022Toggle sidebar\u0022\r\n    aria-pressed=\u0022false\u0022\r\n    class=\u0022_toggle_cc5ae7\u0022\r\n    title=\u0022Toggle sidebar (Ctrl\u002BB)\u0022\r\n    type=\u0022button\u0022\r\n  \u003E\r\n    \u003Cspan\r\n      aria-hidden=\u0022true\u0022\r\n      class=\u0022_toggleIcon_cc5ae7\u0022\r\n    \u003E\r\n      \u00AB\r\n    \u003C/span\u003E\r\n    \u003Cspan\u003E\r\n      Sidebar\r\n    \u003C/span\u003E\r\n  \u003C/button\u003E\r\n  \u003Cspan\r\n    class=\u0022_spacer_cc5ae7\u0022\r\n  /\u003E\r\n  \u003Cspan\r\n    class=\u0022_readoutSlot_cc5ae7\u0022\r\n  \u003E\r\n    \u003Cbutton\r\n      aria-controls=\u0022resource-breakdown-pane\u0022\r\n      aria-expanded=\u0022false\u0022\r\n      aria-haspopup=\u0022dialog\u0022\r\n      aria-label=\u0022Resource usage: Measuring\u2026\u0022\r\n      class=\u0022_readout_e8c395\u0022\r\n      title=\u0022Resource usage breakdown\u0022\r\n      type=\u0022button\u0022\r\n    \u003E\r\n      \u003Cspan\r\n        class=\u0022_message_e8c395\u0022\r\n      \u003E\r\n        Measuring\u2026\r\n      \u003C/span\u003E\r\n    \u003C/button\u003E\r\n  \u003C/span\u003E\r\n  \u003Cspan\r\n    class=\u0022_version_cc5ae7\u0022\r\n    title=\u0022Tinkerdeck version\u0022\r\n  \u003E\r\n    v4.0.12\r\n  \u003C/span\u003E\r\n\u003C/footer\u003E\r\n \u276F Object.getElementError node_modules/@testing-library/dom/dist/config.js:37:19\r\n \u276F node_modules/@testing-library/dom/dist/query-helpers.js:76:38\r\n \u276F node_modules/@testing-library/dom/dist/query-helpers.js:52:17\r\n \u276F node_modules/@testing-library/dom/dist/query-helpers.js:95:19\r\n \u276F src/App.revision1.test.tsx:422:35\r\n    420|     await screen.findByRole(\u0022button\u0022, { name: \u0022Edit Qonsol\u0022 });\r\n    421|     footer = screen.getByRole(\u0022contentinfo\u0022, { name: \u0022Status\u0022 });\r\n    422|     const branch = within(footer).getByRole(\u0022button\u0022, { name: /main/ }\u2026\r\n       |                                   ^\r\n    423|     await userEvent.click(branch);\r\n    424|     const region = await screen.findByRole(\u0022region\u0022, { name: \u0022Git\u0022 }, \u2026\r\n\r\n\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF\u23AF[1/1]\u23AF",
+      "status": "fixed",
+      "raisedRound": 3,
+      "fixedRound": 6,
+      "note": "check now passes",
+      "repeats": 0
+    }
+  ],
+  "lastChecks": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.3550173,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.1730786,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1332967,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1410381,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.104948,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.105448,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.2566896,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 23.5583357,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "\u003E tinkerdeck@4.0.12 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": true,
+      "seconds": 170.5262111,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "\u2026\n    text-align: center;\r\n    flex: none;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    white-space: nowrap;\r\n    min-width: max-content;\r\n    scroll-snap-align: start;\r\n  }\r\n\r\n  .ZestTabs-module_activeBackgroundBare__-4iBK {\r\n    position: absolute;\r\n    top: 0;\r\n    left: 0;\r\n    width: 100%;\r\n    height: 100%;\r\n    z-index: -1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo,\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    position: absolute;\r\n    top: 0;\r\n    bottom: 0;\r\n    width: 2.75rem;\r\n    z-index: 2;\r\n    display: flex;\r\n    align-items: center;\r\n    justify-content: center;\r\n    border: none;\r\n    line-height: 1;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowLeftBare__ajnXo {\r\n    left: 0;\r\n  }\r\n\r\n  .ZestTabs-module_scrollArrowRightBare__FMy96 {\r\n    right: 0;\r\n  }\r\n\r\n  /* A visible keyboard focus ring that needs no library colour: it follows the consumer\u0027s own\r\n     text colour and is sized in rem. */\r\n  .ZestTabs-module_tabItemBare__1xP2Q:focus-visible {\r\n    outline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: the files this check looks at are unchanged since it last passed.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run again: nothing it looks at has changed since it failed on 2027-01-01 13:09.\n\u2026\n\r\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a5_the_capabilities_are_narrowed_not_widened ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (15824) panicked at tests\\browser.rs:638:5:\r\nCargo.toml keeps the 4.0.5 version: version = \u00224.0.12\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n   Compiling tinkerdeck v4.0.12 (D:\\work\\nyingi\\code\\systems\\lite-commander\\src-tauri)\r\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 42.39s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/f9b441ba2ef8964d\\out\\tinkerdeck_lib-f9b441ba2ef8964d.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/276274a118a3edf1\\out\\tdk-276274a118a3edf1.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/cf7c31ea274acc2e\\out\\tinkerdeck-cf7c31ea274acc2e.exe)\r\n     Running tests\\batching.rs (src-tauri\\target\\debug\\build\\tinkerdeck/227173c4f95d1714\\out\\batching-227173c4f95d1714.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ca54af32df37c901\\out\\browser-ca54af32df37c901.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    }
+  ],
+  "fullGreenHash": "DFCF9A72188ED2099D8D4F0E69CE78C88DA013614AA5A48ADA7B620594CA27AB",
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.7538762,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.2695233,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.2342084,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1580808,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.158914,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.1926946,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.3116593,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    },
+    {
+      "id": "tauri-versions",
+      "name": "One version number everywhere",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2027-01-01 11:12.\nVersion 4.0.12 everywhere.",
+      "rules": [
+        "TAU-013"
+      ]
+    },
+    {
+      "id": "tauri-web-typecheck",
+      "name": "Window: type check",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2027-01-01 11:12.\n\u003E tinkerdeck@4.0.12 lint\r\n\u003E tsc --noEmit",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-format",
+      "name": "Core: formatting",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "Not run: unchanged since 2027-01-01 11:12.\nNo unformatted files.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-web-tests",
+      "name": "Window: tests, with coverage",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 11:12.\noutline: 0.125rem solid currentColor;\r\n    outline-offset: 0.125rem;\r\n  }\r\n\r\n  /* \u2500\u2500 Desktop Awareness \u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500 */\r\n  @media (min-width: 768px) {\r\n    .ZestTabs-module_tabItem__Dlj4s {\r\n      padding: 6px 20px;\r\n    }\r\n\r\n    .ZestTabs-module_scrollArrowLeft__OWxCj,\r\n    .ZestTabs-module_scrollArrowRight__wFiOJ {\r\n      width: 28px;\r\n    }\r\n  }\r\n}\r\n\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E can be set per terminal and are saved trimmed\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a newly added terminal is executable by default and saves that way\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a saved terminal without the flag loads as executable and is saved explicitly\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: marking one terminal non-executable saves only that terminal\u0027s flag\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: the flag can be turned off and on again and the saved value follows it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E existing values are shown and empty ones are not written\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E clearing a field removes it\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\n\r\nstderr | src/features/apps/EditPane.executable.test.tsx \u003E the terminal executable flag (R11) \u003E R11: a non-executable terminal keeps its name, command and remove controls\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.\r\nWarning: An update to EditPane inside a test was not wrapped in act(...).\r\n\r\nWhen testing, code that causes React state updates should be wrapped into act(...):\r\n\r\nact(() =\u003E {\r\n  /* fire events that update state */\r\n});\r\n/* assert on the output */\r\n\r\nThis ensures that you\u0027re testing the behavior the user would see in the browser. Learn more at https://reactjs.org/link/wrap-tests-with-act\r\n    at EditPane (D:\\work\\nyingi\\code\\systems\\lite-commander\\src\\features\\apps\\EditPane.tsx:29:21)\r\n\r\nstderr | src/features/apps/EditPane.ready.test.tsx \u003E readiness fields (used by \u0060tdk up --wait\u0060 and td_up) \u003E a detected terminal arrives with its ready pattern already filled in\r\n[Zest] SidePane is visible on desktop but \u0060enableDesktopOverlay\u0060 is false. The main pane overlay will not render. Pass \u0060enableDesktopOverlay={true}\u0060 (the default) to restore it.",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-web-build",
+      "name": "Window: build",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 11:12.\n\u2502 gzip:   2.73 kB\r\ndist/assets/xquery-CQfU5ijd.js                 6.62 kB \u2502 gzip:   2.56 kB\r\ndist/assets/pug-DukmZTjD.js                    6.67 kB \u2502 gzip:   1.94 kB\r\ndist/assets/textile-CnDTJFAw.js                6.80 kB \u2502 gzip:   2.44 kB\r\ndist/assets/nsis-LY0VT_u5.js                   7.06 kB \u2502 gzip:   3.08 kB\r\ndist/assets/nginx-DdIZxoE0.js                  7.34 kB \u2502 gzip:   2.72 kB\r\ndist/assets/CommandPalette-vEHoUkXp.js         7.47 kB \u2502 gzip:   2.86 kB\r\ndist/assets/powershell-CFHJl5sT.js             7.77 kB \u2502 gzip:   3.33 kB\r\ndist/assets/haxe-H-WmDvRZ.js                   7.89 kB \u2502 gzip:   2.95 kB\r\ndist/assets/gherkin-heZmZLOM.js                7.96 kB \u2502 gzip:   5.09 kB\r\ndist/assets/erlang-BNw1qcRV.js                 8.07 kB \u2502 gzip:   2.89 kB\r\ndist/assets/verilog-C6RDOZhf.js                8.24 kB \u2502 gzip:   3.52 kB\r\ndist/assets/index-V0s-bckc.js                  8.35 kB \u2502 gzip:   3.61 kB\r\ndist/assets/sas-B4kiWyti.js                    9.33 kB \u2502 gzip:   4.11 kB\r\ndist/assets/perl-CdXCOZ3F.js                   9.75 kB \u2502 gzip:   3.46 kB\r\ndist/assets/clojure-BMjYHr_A.js               10.82 kB \u2502 gzip:   3.99 kB\r\ndist/assets/idl-BEugSyMb.js                   11.63 kB \u2502 gzip:   4.52 kB\r\ndist/assets/EditPane-BC3MfAsl.js              11.68 kB \u2502 gzip:   4.15 kB\r\ndist/assets/dist-CcGo7VvY.js                  12.74 kB \u2502 gzip:   5.62 kB\r\ndist/assets/dist-CVBXIyK-.js                  14.70 kB \u2502 gzip:   5.96 kB\r\ndist/assets/dist-BjJ7uUUn.js                  16.34 kB \u2502 gzip:   7.47 kB\r\ndist/assets/javascript-qCveANmP.js            17.08 kB \u2502 gzip:   5.75 kB\r\ndist/assets/QualityTab-Dv1zz6dS.js            17.40 kB \u2502 gzip:   5.97 kB\r\ndist/assets/SettingsDialog-BOEG6vm9.js        19.18 kB \u2502 gzip:   5.94 kB\r\ndist/assets/dist-BGoj4Alg.js                  20.98 kB \u2502 gzip:   9.37 kB\r\ndist/assets/dist-CM2NG7jc.js                  22.01 kB \u2502 gzip:  10.16 kB\r\ndist/assets/clike-B9uivgTg.js                 22.30 kB \u2502 gzip:   7.86 kB\r\ndist/assets/dist-DMWtGPut.js                  23.09 kB \u2502 gzip:  10.40 kB\r\ndist/assets/stylus-B533Al4x.js                25.80 kB \u2502 gzip:   8.60 kB\r\ndist/assets/index-BQ91v1KT.js                 26.94 kB \u2502 gzip:   8.91 kB\r\ndist/assets/css-BnMrqG3P.js                   27.13 kB \u2502 gzip:   8.47 kB\r\ndist/assets/dist-DH_zL2ss.js                  28.28 kB \u2502 gzip:  12.84 kB\r\ndist/assets/GitTab-Byt59ote.js                28.49 kB \u2502 gzip:   9.23 kB\r\ndist/assets/dist-BU4UxEsk.js                  28.79 kB \u2502 gzip:  11.71 kB\r\ndist/assets/dist-CNGtTbjI.js                  30.85 kB \u2502 gzip:  12.67 kB\r\ndist/assets/purify.es-BKvm9NlY.js             31.55 kB \u2502 gzip:  12.23 kB\r\ndist/assets/dist-BQTd6CbD.js                  32.36 kB \u2502 gzip:  13.08 kB\r\ndist/assets/index-f1R2EFZ0.js                 36.58 kB \u2502 gzip:  12.60 kB\r\ndist/assets/sql-D0XecflT.js                   37.05 kB \u2502 gzip:  10.94 kB\r\ndist/assets/dist-CU91uY-b.js                  45.12 kB \u2502 gzip:  15.64 kB\r\ndist/assets/dist-CPgTa9uJ.js                  45.17 kB \u2502 gzip:  19.18 kB\r\ndist/assets/dist-CyM3QJQM.js                  50.40 kB \u2502 gzip:  19.95 kB\r\ndist/assets/marked.esm-CG1o1NHW.js            55.11 kB \u2502 gzip:  16.76 kB\r\ndist/assets/dist-CXZ8EEbU.js                  83.73 kB \u2502 gzip:  30.37 kB\r\ndist/assets/dist-DSXQQLVo.js                  87.04 kB \u2502 gzip:  34.51 kB\r\ndist/assets/dist-DJuDcIDd.js                  98.32 kB \u2502 gzip:  28.59 kB\r\ndist/assets/dist-D4O3Vg4E.js                 103.95 kB \u2502 gzip:  34.39 kB\r\ndist/assets/QualityReport-C3E3_Z00.js        384.45 kB \u2502 gzip: 114.21 kB\r\ndist/assets/CodeSurface-DAh-1x8v.js          399.77 kB \u2502 gzip: 129.12 kB\r\ndist/assets/index-DXXi4PdP.js              1,098.05 kB \u2502 gzip: 328.72 kB\r\n\u2713 built in 24.39s\r\n\n\r\n(!) Some chunks are larger than 500 kB after minification. Consider:\r\n- Using dynamic import() to code-split the application\r\n- Use build.rollupOptions.output.manualChunks to improve chunking: https://rollupjs.org/configuration-options/#output-manualchunks\r\n- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.",
+      "rules": []
+    },
+    {
+      "id": "tauri-rust-lints",
+      "name": "Core: lints (clippy, warnings are errors)",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 11:12.\nNo clippy issues.",
+      "rules": [
+        "TAU-001"
+      ]
+    },
+    {
+      "id": "tauri-rust-tests",
+      "name": "Core: tests",
+      "passed": false,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 11:12.\nFailed twice in a row, so this is not a one-off.\n\u2026\ntest a2_a_cut_group_is_halved_until_each_file_is_whole_or_alone ... ok\r\n\r\ntest result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\r\n\r\n\r\nrunning 31 tests\r\ntest a1_a_page_requested_popup_or_download_is_refused ... ok\r\ntest a3_a_title_report_needs_the_exact_hmac ... ok\r\ntest a3_a_redirect_chain_leaves_one_entry_at_the_final_address ... ok\r\ntest a3_a_title_without_a_valid_mac_is_ignored ... ok\r\ntest a3_an_app_command_from_a_browser_child_webview_is_refused ... ok\r\ntest a2_forgetting_a_workspace_destroys_its_live_page_and_drops_its_record ... ok\r\ntest a3_a_valid_mac_cannot_move_the_address_bar_to_another_origin ... ok\r\ntest a3_a_load_time_report_after_back_keeps_the_forward_entry ... ok\r\ntest a3_an_in_page_navigation_reported_with_a_valid_mac_updates_the_address_and_history ... ok\r\ntest a5_enabling_unstable_adds_no_new_crate_or_plugin ... ok\r\ntest a3_the_initial_blank_report_does_not_become_a_history_entry ... ok\r\ntest a5_the_application_version_is_not_bumped ... FAILED\r\ntest a5_the_child_webview_builder_feature_is_enabled ... ok\r\ntest a3_the_load_time_report_of_the_current_page_is_not_a_new_history_entry ... ok\r\ntest a5_the_capabilities_are_narrowed_not_widened ... ok\r\ntest a3_the_navigation_script_has_no_ipc_and_reports_only_through_the_title ... ok\r\ntest a5_the_csp_is_unchanged ... ok\r\ntest a_browsers_history_list_is_capped ... ok\r\ntest a5_updating_the_build_feature_adds_no_capability_file ... ok\r\ntest a_new_navigation_after_back_drops_the_forward_entries ... ok\r\ntest bounds_must_be_finite_and_are_clamped_to_the_window ... ok\r\ntest offload_destroys_the_page_but_keeps_the_address_and_history ... ok\r\ntest only_web_addresses_are_accepted ... ok\r\ntest over_long_ids_and_addresses_are_refused ... ok\r\ntest r7_a2_a_browser_child_webview_is_labelled_and_refused_while_main_still_reaches_commands ... ok\r\ntest r7_the_browser_is_a_native_child_webview_built_with_unstable_not_an_iframe ... ok\r\ntest the_neutral_start_address_is_not_a_history_entry ... ok\r\ntest sec1_r5_the_injected_reporter_coalesces_a_pushstate_loop_to_one_report_per_frame ... ok\r\ntest two_workspaces_keep_their_own_pages ... ok\r\ntest the_store_evicts_the_least_recently_used_record_but_never_a_live_one ... ok\r\ntest sec1_r5_a_tight_alternating_pushstate_loop_does_not_emit_one_event_per_call ... ok\r\n\r\nfailures:\r\n\r\n---- a5_the_application_version_is_not_bumped stdout ----\r\n\r\nthread \u0027a5_the_application_version_is_not_bumped\u0027 (41640) panicked at tests\\browser.rs:638:5:\r\nCargo.toml keeps the 4.0.5 version: version = \u00224.0.12\u0022\r\nnote: run with \u0060RUST_BACKTRACE=1\u0060 environment variable to display a backtrace\r\n\r\n\r\nfailures:\r\n    a5_the_application_version_is_not_bumped\r\n\r\ntest result: FAILED. 30 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s\r\n\r\n\n    Finished \u0060test\u0060 profile [unoptimized \u002B debuginfo] target(s) in 1.36s\r\n     Running unittests src\\lib.rs (src-tauri\\target\\debug\\build\\tinkerdeck/f9b441ba2ef8964d\\out\\tinkerdeck_lib-f9b441ba2ef8964d.exe)\r\n     Running unittests src\\bin\\tdk\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/276274a118a3edf1\\out\\tdk-276274a118a3edf1.exe)\r\n     Running unittests src\\main.rs (src-tauri\\target\\debug\\build\\tinkerdeck/cf7c31ea274acc2e\\out\\tinkerdeck-cf7c31ea274acc2e.exe)\r\n     Running tests\\batching.rs (src-tauri\\target\\debug\\build\\tinkerdeck/227173c4f95d1714\\out\\batching-227173c4f95d1714.exe)\r\n     Running tests\\browser.rs (src-tauri\\target\\debug\\build\\tinkerdeck/ca54af32df37c901\\out\\browser-ca54af32df37c901.exe)\r\nerror: test failed, to rerun pass \u0060--test browser\u0060",
+      "rules": [
+        "TAU-011"
+      ]
+    },
+    {
+      "id": "tauri-rust-build",
+      "name": "Core: the app compiles",
+      "passed": true,
+      "seconds": 0,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "full",
+      "output": "Not run: unchanged since 2027-01-01 11:12.\nFinished \u0060dev\u0060 profile [unoptimized \u002B debuginfo] target(s) in 2.54s",
+      "rules": []
+    }
+  ],
+  "checkPassedOn": {
+    "tauri-versions": "87566125EF69F08879C2CA09061CDAFD7869892B8C3C41735E8B40A1EFAFE726",
+    "tauri-web-typecheck": "AFAED7C00565B66F8293D0F147BE0766B85138310D8E01C50E02BBEC51A1E2EC",
+    "tauri-rust-format": "0EDA0B0829C7AB7E5D976F400CCA135DA8277723A9655172909BE0637133A949",
+    "tauri-web-tests": "86219DC031D9C55C2B938650C0CF268ACDBFB5D85730C2E081430FF949AFC4E1",
+    "tauri-web-build": "AAC57C8ADAEC495C552E2ECA449E5D7658DFABA4373B264EE0415CBD26D02B76",
+    "tauri-rust-lints": "936AD31476220A19B9C6B8A750247FE699B070FF5A0564872B71BB0D7DA7CB20",
+    "tauri-rust-build": "FB9F8CFCD0CDA31D312B6833758F19D688B5CE9C8BD80330B567BC6E6BE70AE7"
+  },
+  "checkFailedOn": {},
+  "generatedByChecks": [],
+  "ignoredPaths": [],
+  "acceptedGaps": [],
+  "convertedFindings": [],
+  "scopeExtensions": [
+    "src/App.revision1.test.tsx"
+  ],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    },
+    {
+      "key": "TAU-011|automated check window tests with coverage failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Window: tests, with coverage\u0027 failed. Accepted for this app: b;sh"
+    },
+    {
+      "key": "R3|deleting line 428 would save a run that hit the file limit with no oversized file as fully checked and plot it unmarked deleting the not ready term would plot a",
+      "findingId": "QA-1",
+      "codeHash": "2E01B12235ECBA32",
+      "reason": "R3 is covered by tests of the two states QA-1 names. In src-tauri/tests/quality.rs, r1_a_change_over_the_file_limit_never_reads_as_a_complete_check runs run_check_recorded over more than MAX_RANGE_FILES files and asserts facts.file_limit (line 317), so removing \u0060facts.file_limit = range.capped\u0060 (mod.rs:445) would fail it; history.rs:515 turns that fact into the saved entry\u0027s partly flag. r3_a_run_hakiri_stopped_being_ready_for_is_saved_as_failed_and_not_plotted runs check_and_record with Hakiri not ready after one good batch and asserts the entry is failed and trends are empty, so removing the not_ready term (mod.rs:444) would fail it. This was judged by reading the code and tests; the tests were not re-run."
+    }
+  ],
+  "shortcuts": 1,
+  "routeHistory": [
+    "challenge|QA-1|2E01B12235ECBA32"
+  ],
+  "amendments": [],
+  "scopeSeen": {},
+  "scopeRequestsMade": 0,
+  "skippedFolders": [],
+  "skippedFiles": [],
+  "skippedWhy": [],
+  "blockerKey": "dispute|both states qa-1 says are untested are already driven by real runs, and both tests pass on the current files. src-tauri/tests/quality.rs line 317 (r1_a_change_over_the_file_limit_never_reads_as_a_complete_check) runs run_check_recorded over more than max_range_files files and asserts facts.file_limit, so deleting \u0060facts.file_limit = range.capped\u0060 (src-tauri/src/features/quality/mod.rs:445) fails it. src-tauri/tests/quality.rs line 2851 (r3_a_run_hakiri_stopped_being_ready_for_is_saved_as_failed_and_not_plotted) runs check_and_record with hakiri not ready after one good batch, and line 2886 asserts the saved entry is failed, with trends then empty, so deleting the not_ready term (mod.rs:444) fails it.||1|0|0",
+  "blockerRepeats": 1,
+  "additionsJudgedFor": "FCBE9C0E1506F468",
+  "pendingAdditionIds": [],
+  "acceptedAdditions": [
+    {
+      "id": "A1",
+      "title": "Give the built-in rules their area",
+      "parent": "R3",
+      "why": "Without knowing which built-in rule is about security, health or efficiency, the three graphs would have nothing to draw.",
+      "decidedBy": "arbiter",
+      "reason": "A1: The graphs cannot count anything unless each built-in rule has an area, and this sorting matches the one already written into the agreed plan for the whole feature.; A2: Leaving a damaged history file untouched stops earlier results being lost, and the agreed plan for the whole feature already says unreadable history must not be overwritten or shown as if there were no checks; the other save and read messages stay for a later step.; A3: Without this short note the graphs could make the code look better than it is by silently leaving out findings from your own rules, and the agreed plan already asks for the same note on the overview cards.; A6: The graphs must stay readable on a narrow window with up to 1,000 checks, and stepping through 50 at a time does that while keeping every check reachable."
+    },
+    {
+      "id": "A2",
+      "title": "Never write over history that cannot be read",
+      "parent": "R2",
+      "why": "A damaged history file must not be silently replaced by an empty one.",
+      "decidedBy": "arbiter",
+      "reason": "A1: The graphs cannot count anything unless each built-in rule has an area, and this sorting matches the one already written into the agreed plan for the whole feature.; A2: Leaving a damaged history file untouched stops earlier results being lost, and the agreed plan for the whole feature already says unreadable history must not be overwritten or shown as if there were no checks; the other save and read messages stay for a later step.; A3: Without this short note the graphs could make the code look better than it is by silently leaving out findings from your own rules, and the agreed plan already asks for the same note on the overview cards.; A6: The graphs must stay readable on a narrow window with up to 1,000 checks, and stepping through 50 at a time does that while keeping every check reachable."
+    },
+    {
+      "id": "A3",
+      "title": "Say which findings are on no graph",
+      "parent": "R3",
+      "why": "Findings from your own rules have no area yet, so the graphs must say they leave them out.",
+      "decidedBy": "arbiter",
+      "reason": "A1: The graphs cannot count anything unless each built-in rule has an area, and this sorting matches the one already written into the agreed plan for the whole feature.; A2: Leaving a damaged history file untouched stops earlier results being lost, and the agreed plan for the whole feature already says unreadable history must not be overwritten or shown as if there were no checks; the other save and read messages stay for a later step.; A3: Without this short note the graphs could make the code look better than it is by silently leaving out findings from your own rules, and the agreed plan already asks for the same note on the overview cards.; A6: The graphs must stay readable on a narrow window with up to 1,000 checks, and stepping through 50 at a time does that while keeping every check reachable."
+    },
+    {
+      "id": "A4",
+      "title": "Add the approved responsive table package",
+      "parent": "R4",
+      "why": "Your house rules require this table component, and it is not installed yet.",
+      "decidedBy": "arbiter",
+      "reason": "A1: The graphs cannot count anything unless each built-in rule has an area, and this sorting matches the one already written into the agreed plan for the whole feature.; A2: Leaving a damaged history file untouched stops earlier results being lost, and the agreed plan for the whole feature already says unreadable history must not be overwritten or shown as if there were no checks; the other save and read messages stay for a later step.; A3: Without this short note the graphs could make the code look better than it is by silently leaving out findings from your own rules, and the agreed plan already asks for the same note on the overview cards.; A6: The graphs must stay readable on a narrow window with up to 1,000 checks, and stepping through 50 at a time does that while keeping every check reachable."
+    },
+    {
+      "id": "A5",
+      "title": "Pin down today\u0027s behaviour before changing it",
+      "parent": "R1",
+      "why": "Your house rules require tests of existing behaviour before adding to code that is already released.",
+      "decidedBy": "arbiter",
+      "reason": "A1: The graphs cannot count anything unless each built-in rule has an area, and this sorting matches the one already written into the agreed plan for the whole feature.; A2: Leaving a damaged history file untouched stops earlier results being lost, and the agreed plan for the whole feature already says unreadable history must not be overwritten or shown as if there were no checks; the other save and read messages stay for a later step.; A3: Without this short note the graphs could make the code look better than it is by silently leaving out findings from your own rules, and the agreed plan already asks for the same note on the overview cards.; A6: The graphs must stay readable on a narrow window with up to 1,000 checks, and stepping through 50 at a time does that while keeping every check reachable."
+    },
+    {
+      "id": "A6",
+      "title": "Show the graphs 50 checks at a time",
+      "parent": "R3",
+      "why": "A thousand points on a narrow window cannot be read, so you step back and forward through them.",
+      "decidedBy": "arbiter",
+      "reason": "A1: The graphs cannot count anything unless each built-in rule has an area, and this sorting matches the one already written into the agreed plan for the whole feature.; A2: Leaving a damaged history file untouched stops earlier results being lost, and the agreed plan for the whole feature already says unreadable history must not be overwritten or shown as if there were no checks; the other save and read messages stay for a later step.; A3: Without this short note the graphs could make the code look better than it is by silently leaving out findings from your own rules, and the agreed plan already asks for the same note on the overview cards.; A6: The graphs must stay readable on a narrow window with up to 1,000 checks, and stepping through 50 at a time does that while keeping every check reachable."
+    }
+  ],
+  "designSeeded": false,
+  "preflightAnswered": false,
+  "analystQuestions": 1,
+  "analysisClosed": false,
+  "youDecided": 0,
+  "requirementsApproved": true,
+  "seriesProposed": true,
+  "seriesDeclined": false,
+  "proposedSeriesId": "1b486fd7",
+  "seriesId": "1b486fd7",
+  "revisionNumber": 1,
+  "title": "Every quality check that finishes with a report is saved for its workspace and\u2026 (and 3 more)",
+  "subtitle": "Revision 1 of 3 \u00B7 part of: Save check results (and 4 more)",
+  "seriesBoundaryAnswered": false,
+  "signOffRounds": 1,
+  "changedFiles": [
+    "package.json",
+    "src-tauri/src/features/quality/areas.rs",
+    "src-tauri/src/features/quality/commands.rs",
+    "src-tauri/src/features/quality/findings.rs",
+    "src-tauri/src/features/quality/history.rs",
+    "src-tauri/src/features/quality/history_commands.rs",
+    "src-tauri/src/features/quality/mod.rs",
+    "src-tauri/src/features/quality/report.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/src/shared/atomic.rs",
+    "src-tauri/src/shared/mod.rs",
+    "src-tauri/tests/quality.rs",
+    "src-tauri/tests/quality_history.rs",
+    "src/api/quality.test.ts",
+    "src/api/quality.ts",
+    "src/App.quality.test.tsx",
+    "src/App.revision1.test.tsx",
+    "src/features/quality/chartLibrary.test.ts",
+    "src/features/quality/checkRuns.ts",
+    "src/features/quality/HistoryView.test.tsx",
+    "src/features/quality/HistoryView.tsx",
+    "src/features/quality/LatestSaved.tsx",
+    "src/features/quality/Outcome.tsx",
+    "src/features/quality/Quality.module.css",
+    "src/features/quality/QualityControls.tsx",
+    "src/features/quality/QualityReport.tsx",
+    "src/features/quality/QualityTab.characterization.test.tsx",
+    "src/features/quality/QualityTab.test.tsx",
+    "src/features/quality/QualityTab.tsx",
+    "src/features/quality/reportModel.ts",
+    "src/features/quality/SavedReport.test.tsx",
+    "src/features/quality/SavedReport.tsx",
+    "src/features/quality/TrendChart.tsx",
+    "src/features/quality/trendModel.test.ts",
+    "src/features/quality/trendModel.ts",
+    "src/features/quality/TrendsView.test.tsx",
+    "src/features/quality/TrendsView.tsx",
+    "src/features/quality/useSavedRead.tsx"
+  ]
+}

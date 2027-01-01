@@ -46,6 +46,8 @@ const runs = new Map<string, CheckRun>();
 const holds = new Map<string, number>();
 const stops = new Map<string, () => void>();
 const listeners = new Set<() => void>();
+/** How many checks of each workspace have ended with a report, which the core has saved. */
+const savedCounts = new Map<string, number>();
 
 const notify = () => listeners.forEach((listener) => listener());
 
@@ -63,6 +65,11 @@ function subscribe(listener: () => void) {
 
 export function useCheckRun(workspaceId: string): CheckRun {
   return useSyncExternalStore(subscribe, () => runs.get(workspaceId) ?? IDLE);
+}
+
+/** Changes when a check has been saved, so a view of the history reads it again (R1). */
+export function useSavedCount(workspaceId: string): number {
+  return useSyncExternalStore(subscribe, () => savedCounts.get(workspaceId) ?? 0);
 }
 
 /** Held by an open Quality tab. Releasing the last hold forgets a run that is over. */
@@ -132,6 +139,7 @@ export function startCheck(workspaceId: string, range: CheckRange, acceptSecrets
     }
     stops.delete(workspaceId);
     endTask(handle, result);
+    if (result.status === "done") savedCounts.set(workspaceId, (savedCounts.get(workspaceId) ?? 0) + 1);
     if (!holds.has(workspaceId)) {
       runs.delete(workspaceId);
       return;
@@ -160,5 +168,6 @@ export function resetCheckRuns(): void {
   runs.clear();
   holds.clear();
   stops.clear();
+  savedCounts.clear();
   notify();
 }

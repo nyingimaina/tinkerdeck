@@ -360,7 +360,7 @@ pub fn run() {
                 let _ = window.emit("close-requested", payload);
             }
         })
-        .invoke_handler(gate_app_commands(tauri::generate_handler![
+        .invoke_handler(features::quality::history_commands::forget_removed(gate_app_commands(tauri::generate_handler![
             commands::get_config,
             commands::save_workspaces,
             commands::set_theme,
@@ -465,6 +465,9 @@ pub fn run() {
             features::quality::commands::quality_set_default_enabled,
             features::quality::commands::quality_run_check,
             features::quality::commands::quality_starter_rules,
+            features::quality::history_commands::quality_history_page,
+            features::quality::history_commands::quality_history_report,
+            features::quality::history_commands::quality_history_trends,
             features::diagnostics::commands::editor_analyze,
             features::browser::commands::browser_open,
             features::browser::commands::browser_navigate,
@@ -478,7 +481,7 @@ pub fn run() {
             features::browser::commands::browser_state,
             features::resources::commands::resource_usage,
             features::resources::commands::set_resource_readout,
-        ]))
+        ])))
         .run(tauri::generate_context!())
         .unwrap_or_else(|e| {
             logger::log(&format!("fatal: {e}"));

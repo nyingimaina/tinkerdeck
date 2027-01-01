@@ -1,0 +1,32 @@
+{
+  "summary": "Slice 3 is built: History and Trends views in the Quality tab (R3, R4, A3, A4, A6), on top of the earlier slices' saving and history commands. History is a paged list of 20, newest first, that opens a saved report and returns to the same page. A check finishing meanwhile refreshes the list but not the opened report. Trends shows one graph each for Security, Health and Efficiency, 50 checks at a time. Severities differ by dash and marker shape, areas with no rules leave gaps, partly checked points have a focusable diamond stating what was missed, findings from rules with no area are counted in words, and the values are also available as a table. A shared useSavedRead hook and DetailPane avoid repeating code. Added jattac.libs.web.responsive-table 0.23.0; npm needed --legacy-peer-deps because of a conflict that was already there (zest-tabs does not accept framer-motion 14). That table makes rows focusable but ignores Enter and Space, despite its docs, so HistoryView handles those keys. In src/App.quality.test.tsx the tab-list filter now also excludes the two new inner views. Checks: npm run build, core tests quality (87) and quality_history (13), clippy and cargo fmt --check pass. The full window suite ran 2624 of 2625 passing; the failure was in src/App.revision1.test.tsx (Git tab). Rerun alone, that file failed 2 and then 1 of 16, on differing tests; it does not reference the quality feature and was not changed, so it looks flaky. After the full run only the marker's touch area changed, and the type check and TrendsView tests were rerun. The real-browser look of the table and graphs was not checked by eye.",
+  "tests": [
+    { "name": "R4: 45 checks make pages of 20, 20 and 5", "file": "src/features/quality/HistoryView.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: a row shows the time, type, rating, counts and what went wrong", "file": "src/features/quality/HistoryView.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: exactly 20 checks make one page and no page buttons", "file": "src/features/quality/HistoryView.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: opening a row by keyboard shows its report, and back returns to the same page", "file": "src/features/quality/HistoryView.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: a check finishing meanwhile appears in the list but leaves the opened report", "file": "src/features/quality/HistoryView.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: an entry trimmed meanwhile says it is no longer kept", "file": "src/features/quality/HistoryView.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: a report that cannot be opened is said and can be tried again", "file": "src/features/quality/HistoryView.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: says it is loading, then that nothing has been saved", "file": "src/features/quality/HistoryView.test.tsx", "requirements": ["R4"] },
+    { "name": "R4: a history that cannot be read is an error, not an empty list", "file": "src/features/quality/HistoryView.test.tsx", "requirements": ["R4"] },
+    { "name": "A4: on a narrow window the list is still readable and opens by touch", "file": "src/features/quality/HistoryView.test.tsx", "requirements": ["A4", "R4"] },
+    { "name": "R3/R4: the tab offers Trends and History, each read only once visited", "file": "src/features/quality/HistoryView.test.tsx", "requirements": ["R3", "R4"] },
+    { "name": "R3: three graphs each show the three checks of one day as separate points", "file": "src/features/quality/TrendsView.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: a partly checked point has its own focusable marker that states what was missed", "file": "src/features/quality/TrendsView.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: an area with no rules draws no point there", "file": "src/features/quality/TrendsView.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: the values are also there as a table", "file": "src/features/quality/TrendsView.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: with no qualifying check it says to run one, with one that a second is needed", "file": "src/features/quality/TrendsView.test.tsx", "requirements": ["R3"] },
+    { "name": "A3: says how many findings are on no graph", "file": "src/features/quality/TrendsView.test.tsx", "requirements": ["A3"] },
+    { "name": "A6: 120 checks are shown 50 at a time, and Earlier and Later reach all of them", "file": "src/features/quality/TrendsView.test.tsx", "requirements": ["A6"] },
+    { "name": "R3: says it is loading, reports a history that cannot be read, and reads again on request", "file": "src/features/quality/TrendsView.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: a hidden view reads nothing", "file": "src/features/quality/TrendsView.test.tsx", "requirements": ["R3"] },
+    { "name": "R3: an area with no rules is a gap, never a zero", "file": "src/features/quality/trendModel.test.ts", "requirements": ["R3"] },
+    { "name": "R3: a partly checked point is marked at its highest value and says what was missed", "file": "src/features/quality/trendModel.test.ts", "requirements": ["R3"] },
+    { "name": "A6: 1,000 points are drawn 50 at a time, newest first, and every one is reachable", "file": "src/features/quality/trendModel.test.ts", "requirements": ["A6"] },
+    { "name": "A3: counts the newest plotted check's findings from rules with no area", "file": "src/features/quality/trendModel.test.ts", "requirements": ["A3"] },
+    { "name": "R1: a tab with nothing in memory shows the newest saved report with its type and time", "file": "src/features/quality/SavedReport.test.tsx", "requirements": ["R1"] },
+    { "name": "R2: a check whose full report was dropped still shows its summary", "file": "src/features/quality/SavedReport.test.tsx", "requirements": ["R2"] }
+  ],
+  "kickbacks": []
+}

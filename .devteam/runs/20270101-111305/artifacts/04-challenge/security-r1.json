@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R1",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/history.rs",
+      "line": 363,
+      "evidence": "prune() runs remove_dir_all on every folder under quality-history/ whose workspace id is not in the loaded config. record() (history.rs:190) and open() (history.rs:325, used by page, report and trends) call it. The loaded config is not always the real list: ConfigStore::load (src-tauri/src/config.rs:108-124) falls back to tinkerdeck.json.bak when the main file does not parse. The .bak is the previous save, so it can lack recently added workspaces, and the store is then locked to protect the user's data. known_ids() (quality/commands.rs:202) ignores that lock. The same inference also delays real removal: save_workspaces (src-tauri/src/commands.rs:91-99) does not touch history, so a removed workspace's reports stay on disk until some later history read or saved check, and forever if the last workspace was removed.",
+      "description": "Saved history is deleted by inference (id not in the current list) instead of on removal. With a damaged config recovered from .bak, opening History or Trends, or finishing a check, permanently deletes the history of any workspace missing from the backup, even though the user can still repair the config file and get that workspace back (breaks R1: saved results still shown after restart). It also misses the R2 edge case 'Removing a workspace removes its saved history'. Fix: never prune while the config is locked or was recovered from a backup (ConfigStore::status().locked), and remove a workspace's history when the removal is saved (from save_workspaces, through a small adapter). Add tests for both."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/history.rs",
+      "line": 197,
+      "evidence": "record() writes the whole CheckResult, including each finding's reason and fix (free text from the model, fix up to 200 characters), to quality-history/<workspace>/reports/<id>.json in plain text. A check the user confirmed with accept_secrets, or a no-hardcoded-secrets finding, can carry a quoted secret in that text. Before this change it was only held in memory.",
+      "description": "A secret quoted in a suggested fix now stays on disk for up to 100 checks, even after it is removed from the project. R1 and R2 require findings to be saved, so this is not blocking. Consider masking reason and fix with the existing secret screen before saving."
+    }
+  ],
+  "verifications": []
+}

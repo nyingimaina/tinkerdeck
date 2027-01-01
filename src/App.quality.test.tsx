@@ -174,8 +174,9 @@ describe("Quality workspace tab (R1, R3, R5)", () => {
     await openWorkspace();
     await chooseQuality();
     await menuItem(/Quality/, "Close others");
-    // The tab's own Check and Rules views are not workspace tabs.
-    await waitFor(() => expect(workspaceTabs().filter((id) => id !== "check" && id !== "rules")).toEqual(["quality:a1"]));
+    // The tab's own views are not workspace tabs.
+    const views = ["check", "trends", "history", "rules"];
+    await waitFor(() => expect(workspaceTabs().filter((id) => !views.includes(id ?? ""))).toEqual(["quality:a1"]));
     await menuItem(/Quality/, "Close all");
     await waitFor(() => expect(workspaceTabs()).not.toContain("quality:a1"));
     expect(screen.queryByRole("region", { name: "Code quality" })).toBeNull();

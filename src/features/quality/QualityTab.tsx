@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import ZestTabs from "jattac.libs.web.zest-tabs";
 import { qualityApi, type Availability, type StarterResult } from "../../api/quality";
 import { api, errorText } from "../../api/tauri";
@@ -9,10 +9,16 @@ import { RulesEditor } from "./RulesEditor";
 import { newRequestId } from "./requestId";
 import styles from "./Quality.module.css";
 
-type View = "check" | "rules";
+// Loaded on the first visit: they bring the table and chart libraries.
+const TrendsView = lazy(() => import("./TrendsView").then((m) => ({ default: m.TrendsView })));
+const HistoryView = lazy(() => import("./HistoryView").then((m) => ({ default: m.HistoryView })));
+
+type View = "check" | "trends" | "history" | "rules";
 
 const VIEWS = [
   { value: "check", label: "Check" },
+  { value: "trends", label: "Trends" },
+  { value: "history", label: "History" },
   { value: "rules", label: "Rules" },
 ];
 
@@ -32,7 +38,7 @@ interface Props {
   active?: boolean;
 }
 
-/** A workspace's quality tab: the check, its report and its rules (R1-R10). */
+/** A workspace's quality tab: the check, its report, its history and trends, and its rules. */
 export function QualityTab({ workspaceId, workspaceName, active = true }: Props) {
   return (
     <section className={styles.tab} aria-label="Code quality" hidden={!active}>
@@ -43,6 +49,8 @@ export function QualityTab({ workspaceId, workspaceName, active = true }: Props)
 
 function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
   const [view, setView] = useState<View>("check");
+  // A view not yet visited is not mounted, so it reads nothing.
+  const [visited, setVisited] = useState<ReadonlySet<View>>(() => new Set<View>(["check"]));
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
@@ -125,7 +133,15 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
 
   return (
     <div className={styles.body}>
-      <ZestTabs id={`quality-${workspaceId}`} items={VIEWS} activeValue={view} onChange={(v) => setView(v as View)} />
+      <ZestTabs
+        id={`quality-${workspaceId}`}
+        items={VIEWS}
+        activeValue={view}
+        onChange={(v) => {
+          setView(v as View);
+          setVisited((old) => (old.has(v as View) ? old : new Set(old).add(v as View)));
+        }}
+      />
       {writing && <p role="status">Preparing this workspace's rules…</p>}
       {notice && <p role="status">{notice}</p>}
 
@@ -145,6 +161,20 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
             included={availability.included}
             waiting={writing}
           />
+        )}
+      </div>
+      <div role="tabpanel" aria-label="Trends" hidden={view !== "trends"}>
+        {visited.has("trends") && (
+          <Suspense fallback={<p role="status">Loading trends…</p>}>
+            <TrendsView workspaceId={workspaceId} active={active && view === "trends"} />
+          </Suspense>
+        )}
+      </div>
+      <div role="tabpanel" aria-label="History" hidden={view !== "history"}>
+        {visited.has("history") && (
+          <Suspense fallback={<p role="status">Loading history…</p>}>
+            <HistoryView workspaceId={workspaceId} workspaceName={workspaceName} active={active && view === "history"} />
+          </Suspense>
         )}
       </div>
       <div role="tabpanel" aria-label="Rules" hidden={view !== "rules"}>

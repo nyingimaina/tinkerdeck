@@ -47,6 +47,14 @@ describe("R1/R2/R3/R4/R5 quality api", () => {
       { workspaceId: "w", id: "a", enabled: false },
     ],
     ["R5", () => qualityApi.starterRules("w", "r2"), "quality_starter_rules", { workspaceId: "w", requestId: "r2" }],
+    ["R1/R4", () => qualityApi.historyPage("w", 2), "quality_history_page", { workspaceId: "w", page: 2 }],
+    [
+      "R1/R2/R4",
+      () => qualityApi.historyReport("w", "e1"),
+      "quality_history_report",
+      { workspaceId: "w", entryId: "e1" },
+    ],
+    ["R3", () => qualityApi.historyTrends("w"), "quality_history_trends", { workspaceId: "w" }],
   ])("%s calls its command with the core's argument names", async (_id, call, command, args) => {
     await call();
     expect(invoke).toHaveBeenCalledWith(command, args);

@@ -1,0 +1,139 @@
+{
+  "summary": "The quality feature gains one saved history per workspace, written by the core, plus two views (Trends and History) in the existing Quality tab.\n\nSAVING (R1). `quality_run_check` records the result itself before returning, so saving does not depend on the tab being open and happens exactly once. Only status `done` is recorded; failed, cancelled, nothing, skipped, notReady and needsConfirmation are not. A new `run_check_recorded` returns the CheckResult plus run facts the result does not separate today (stopped, failed or unrun batches, file limit reached, finding counts per rule before the 500-finding cut). `run_check_with_progress` delegates to it, so CheckResult's JSON shape is unchanged. After the check the command re-reads the configured workspace ids and saves nothing if the workspace was removed. A save error never changes the check result (telling the user about it is R11, a later step).\n\nSTORAGE. `<config_dir>/quality-history/<workspace>/index.json` holds up to 1,000 summaries, newest first, with each distinct rule set (id, area, severity) stored once and referenced by the summaries. `reports/<entryId>.json` holds the full CheckResult for the newest 100. The rules file quality-rules.json is not touched. Writes are atomic (temp file then rename): report first, then index, then reports that fell outside the newest 100 are deleted. One process-wide history lock covers load, change and save. The workspace folder name is the id when it is only [a-z0-9_-] and at most 64 characters, otherwise a hex encoding. Entry ids sent by the window are only looked up in the index and never turned into a path unless found there. Folders of removed workspaces are deleted lazily, on the next history read or save, only after the workspace asked about has been confirmed in the config. Nothing is read at startup.\n\nSUMMARY FIELDS (R2). id, finishedAt (ms since epoch), mode, commit, verdict, counts, byArea {security, health, efficiency, unsorted}, rule set reference (rule counts per area are derived from it), partly (file limit reached or a file too big to send whole), stopped, failed, and `missed` (notes and partly checked file names, capped at about 500 characters with 'and N more').\n\nBOUNDARY. Three new async commands, each on spawn_blocking, mirrored by types in src/api/quality.ts:\n- quality_history_page(workspaceId, page) -> HistoryPage {entries: HistoryEntry[] (at most 20), page, pages, total}; page is clamped to the last.\n- quality_history_report(workspaceId, entryId) -> SavedReport {state: 'full'|'summaryOnly'|'gone', entry: HistoryEntry|null, result: CheckResult|null}.\n- quality_history_trends(workspaceId) -> TrendPoint[] (oldest first; only baseline entries neither stopped nor failed) {id, finishedAt, partly, missed, security|health|efficiency: SeverityCounts|null when that area had no rules, unsorted: SeverityCounts}.\nNo new capability permission; the CSP is unchanged.\n\nWINDOW. Tabs become Check, Trends, History, Rules. Check: when there is no in-memory result and nothing is running, it shows the newest saved report with its type and date and time. A running check shows as running, as today. History: the approved responsive table, 20 rows a page, newest first, each row with date and time, type, rating (existing verdictWord; the Clean to Good rename is a later step), counts by severity, and partly checked, stopped or failed labels. Opening a row shows the report with the existing QualityReport and FindingDetail; Back returns to the same page. States: loading, none saved yet, error, full report, summary only ('findings and files are no longer kept'), entry no longer kept. Trends: one chart each for Security, Health and Efficiency. States: loading, error, no qualifying check ('run a whole-project check'), one point ('a second check is needed'), several. A module-level saved counter in checkRuns, bumped when a run ends `done`, makes the visible view reload without reopening the tab and without replacing a report being read. Hidden views do not fetch, and recharts stays lazy loaded.\n\nSCALE AND COST. A page or trend read parses one index of about 1 MB at most and never opens a full report; only the opened report is loaded. Disk use is bounded at 1,000 summaries and 100 reports (each at most 500 findings) per workspace. Charts draw 50 points at a time. One small write happens per finished check. No polling.\n\nDEPENDENCY (DEP-001). jattac.libs.web.responsive-table (MIT, needs only tslib; its peers react, react-dom, react-icons and zest-textbox are already present), added because house rule USR-001 requires it for tables.\n\nSCOPE NOTE. Rule areas as a user-editable field, AI sorting, overview cards, rule-change marks, the Good wording and save or read failure messages belong to later steps and are not built here. Only the built-in rules get an area now (A1), so the graphs have something to plot. Known tension accepted as written: the 1,000 limit counts all check types, so many small checks can push old whole-project points off the graphs.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/features/quality/commands.rs: quality_run_check records a finished check",
+      "src-tauri/src/features/quality/mod.rs: run_check_recorded returns run facts; CheckResult also derives Deserialize; new modules declared",
+      "src-tauri/src/features/quality/report.rs: per-rule counts before truncation; Deserialize on Verdict and FileCounts",
+      "src-tauri/src/features/quality/findings.rs: Deserialize on Finding and Counts",
+      "src-tauri/src/lib.rs: register three commands",
+      "src/api/quality.ts: history types and calls",
+      "src/features/quality/QualityTab.tsx: Trends and History tabs",
+      "src/features/quality/QualityControls.tsx: Outcome moves to its own file; newest saved report shown when nothing is in memory",
+      "src/features/quality/checkRuns.ts: saved counter that views watch",
+      "package.json and package-lock.json: responsive table package"
+    ],
+    "reuses": [
+      "QualityReport, SeverityBar, FileChart, FindingDetail and reportModel (verdictWord) to show saved reports",
+      "chartStyle severities and colours, prefersReducedMotion, recharts",
+      "ZestTabs, ZestButton, Quality.module.css",
+      "known workspace ids and require_known in quality/commands.rs",
+      "rules::defaults and RuleStore::effective for the rules in force",
+      "session quality gate (one check at a time)"
+    ],
+    "adds": [
+      "quality/history.rs (store, record, page, report, trends)",
+      "quality/history_commands.rs (thin commands)",
+      "quality/areas.rs (Area and the built-in rules' areas)",
+      "shared/atomic.rs (replace a file atomically)",
+      "HistoryView, SavedReport, Outcome, TrendsView, TrendChart and trendModel in src/features/quality",
+      "src-tauri/tests/quality_history.rs and window tests"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/features/quality/history.rs",
+    "src-tauri/src/features/quality/history_commands.rs",
+    "src-tauri/src/features/quality/areas.rs",
+    "src-tauri/src/features/quality/mod.rs",
+    "src-tauri/src/features/quality/commands.rs",
+    "src-tauri/src/features/quality/report.rs",
+    "src-tauri/src/features/quality/findings.rs",
+    "src-tauri/src/shared/atomic.rs",
+    "src-tauri/src/shared/mod.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/quality*.rs",
+    "src/api/quality.ts",
+    "src/api/quality.test.ts",
+    "src/features/quality/**",
+    "src/App.quality.test.tsx",
+    "src/App.quality.characterization.test.tsx",
+    "package.json",
+    "package-lock.json"
+  ],
+  "components": [
+    { "name": "CharacterizationTests: freeze today's check result, Check view and tab behaviour before changing them", "path": "src-tauri/tests/quality.rs", "requirements": ["A5"] },
+    { "name": "RunFacts: run_check_recorded returns stopped, failed, file limit and per-rule counts", "path": "src-tauri/src/features/quality/mod.rs", "requirements": ["R1", "R2", "R3"] },
+    { "name": "ReportTally: per-rule counts before truncation and readable saved types", "path": "src-tauri/src/features/quality/report.rs", "requirements": ["R1", "R2"] },
+    { "name": "SavedFindingTypes: Finding and Counts can be read back", "path": "src-tauri/src/features/quality/findings.rs", "requirements": ["R1"] },
+    { "name": "BuiltinAreas: area of each of the eight built-in rules by id (Security: no-hardcoded-secrets, no-injection; Efficiency: no-unbounded-work, no-unreleased-resources, small-server-limits; Health: the other three); a user rule with a built-in id takes that area, all others have none", "path": "src-tauri/src/features/quality/areas.rs", "requirements": ["R2", "R3", "A1"] },
+    { "name": "AtomicReplace: write a temp file then rename", "path": "src-tauri/src/shared/atomic.rs", "requirements": ["R1", "R2"] },
+    { "name": "HistoryStore: record, trim to 100 reports and 1,000 summaries, prune removed workspaces, page by 20, open a report, build trend points; refuses to overwrite an unreadable index", "path": "src-tauri/src/features/quality/history.rs", "requirements": ["R1", "R2", "R3", "R4", "A2"] },
+    { "name": "RecordOnFinish: quality_run_check saves a done result if the workspace still exists", "path": "src-tauri/src/features/quality/commands.rs", "requirements": ["R1", "R2"] },
+    { "name": "HistoryCommands: thin async shells for page, report and trends", "path": "src-tauri/src/features/quality/history_commands.rs", "requirements": ["R1", "R3", "R4"] },
+    { "name": "CommandRegistration", "path": "src-tauri/src/lib.rs", "requirements": ["R1", "R3", "R4"] },
+    { "name": "HistoryApi: TypeScript types and calls for the three commands", "path": "src/api/quality.ts", "requirements": ["R1", "R3", "R4"] },
+    { "name": "SavedSignal: counter bumped when a run ends done, watched by the saved views", "path": "src/features/quality/checkRuns.ts", "requirements": ["R1", "R4"] },
+    { "name": "Outcome: the existing result block moved out of QualityControls so live and saved reports share it", "path": "src/features/quality/Outcome.tsx", "requirements": ["R1", "R4"] },
+    { "name": "SavedReport: one saved entry with type, date and time, labels, full report or summary-only or no-longer-kept state", "path": "src/features/quality/SavedReport.tsx", "requirements": ["R1", "R2", "R4"] },
+    { "name": "LatestSavedInCheckView: show the newest saved report when no result is in memory", "path": "src/features/quality/QualityControls.tsx", "requirements": ["R1"] },
+    { "name": "HistoryView: paged responsive table, open a report and go back to the same page, keyboard and touch", "path": "src/features/quality/HistoryView.tsx", "requirements": ["R4", "A4"] },
+    { "name": "TrendModel: pure mapping of trend points to chart data, windows of 50, text labels and the not-on-any-graph count", "path": "src/features/quality/trendModel.ts", "requirements": ["R3", "A3", "A6"] },
+    { "name": "TrendsView and TrendChart: three lazy charts with a line per severity told apart by dash and marker shape, gaps where an area had no rules, a distinct focusable marker for partly checked points stating what was missed, values also as a text table, mobile-first stacking", "path": "src/features/quality/TrendsView.tsx", "requirements": ["R3", "A3", "A6"] },
+    { "name": "QualityTabViews: add Trends and History tabs, mounted on first visit", "path": "src/features/quality/QualityTab.tsx", "requirements": ["R3", "R4"] }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Give the built-in rules their area",
+      "why": "Without knowing which built-in rule is about security, health or efficiency, the three graphs would have nothing to draw.",
+      "parent": "R3",
+      "kind": "enabling",
+      "touches": ["data", "tests"],
+      "acceptance": [
+        "Every built-in rule belongs to exactly one of Security, Health or Efficiency",
+        "A finding from a built-in rule is counted on that area's graph"
+      ]
+    },
+    {
+      "id": "A2",
+      "title": "Never write over history that cannot be read",
+      "why": "A damaged history file must not be silently replaced by an empty one.",
+      "parent": "R2",
+      "kind": "enabling",
+      "touches": ["data", "tests"],
+      "acceptance": [
+        "After a check with a damaged history index, the damaged file is byte for byte unchanged",
+        "The history and trend screens show an error, not 'no checks', when the index cannot be read"
+      ]
+    },
+    {
+      "id": "A3",
+      "title": "Say which findings are on no graph",
+      "why": "Findings from your own rules have no area yet, so the graphs must say they leave them out.",
+      "parent": "R3",
+      "kind": "behaviour",
+      "touches": ["ui"],
+      "acceptance": ["When the newest plotted check has findings from rules with no area, the Trends view states how many are not on any graph"]
+    },
+    {
+      "id": "A4",
+      "title": "Add the approved responsive table package",
+      "why": "Your house rules require this table component, and it is not installed yet.",
+      "parent": "R4",
+      "kind": "enabling",
+      "touches": ["ui"],
+      "acceptance": ["The history list uses jattac.libs.web.responsive-table and is readable on a narrow window"]
+    },
+    {
+      "id": "A5",
+      "title": "Pin down today's behaviour before changing it",
+      "why": "Your house rules require tests of existing behaviour before adding to code that is already released.",
+      "parent": "R1",
+      "kind": "enabling",
+      "touches": ["tests"],
+      "acceptance": ["Tests describing the current check result and Check view pass before and after the change"]
+    },
+    {
+      "id": "A6",
+      "title": "Show the graphs 50 checks at a time",
+      "why": "A thousand points on a narrow window cannot be read, so you step back and forward through them.",
+      "parent": "R3",
+      "kind": "behaviour",
+      "touches": ["ui"],
+      "acceptance": [
+        "With 120 plotted checks the graphs show the newest 50, and Earlier and Later buttons reach all of them by keyboard and touch",
+        "With 50 or fewer plotted checks no such buttons are shown"
+      ]
+    }
+  ]
+}

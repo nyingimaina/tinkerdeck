@@ -13,6 +13,8 @@ const { quality, tauri, progress } = vi.hoisted(() => ({
     setDefaultEnabled: vi.fn(),
     runCheck: vi.fn(),
     starterRules: vi.fn(),
+    historyPage: vi.fn(),
+    historyReport: vi.fn(),
   },
   tauri: { gitLog: vi.fn(), hakiriCancelGenerate: vi.fn() },
 }));
@@ -71,6 +73,7 @@ beforeEach(() => {
   quality.deleteRule.mockResolvedValue(RULES);
   quality.setDefaultEnabled.mockResolvedValue(RULES);
   quality.runCheck.mockResolvedValue(result({}));
+  quality.historyPage.mockResolvedValue({ entries: [], page: 1, pages: 1, total: 0 });
   tauri.gitLog.mockResolvedValue([{ hash: "abc123", short: "abc", subject: "first" }]);
   tauri.hakiriCancelGenerate.mockResolvedValue(undefined);
 });

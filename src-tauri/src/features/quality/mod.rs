@@ -6,9 +6,12 @@
 //! accepted ([`findings`]). Hakiri never decides a verdict: the app only counts what it validated.
 //! Plain Rust, testable without a window; the thin `#[tauri::command]` shells live in [`commands`].
 
+pub mod areas;
 pub mod baseline;
 pub mod commands;
 pub mod findings;
+pub mod history;
+pub mod history_commands;
 pub mod range;
 pub mod report;
 pub mod rules;
@@ -25,7 +28,8 @@ use findings::{Counts, Finding};
 use range::{Mode, Range, Resolved, MAX_RANGE_FILES};
 use report::{FileCounts, Verdict};
 use rules::Rule;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
@@ -83,7 +87,7 @@ pub(crate) fn ask(
 /// The result of one check as the window sees it. `status` is `done`, `nothing`, `skipped`,
 /// `failed`, `needsConfirmation`, `notReady` or `cancelled`; only `done` carries findings, and a
 /// failed or cancelled check never reads as a clean result.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CheckResult {
     pub status: String,
@@ -128,6 +132,21 @@ impl CheckResult {
             included: range::INCLUDED.into(),
         }
     }
+}
+
+/// What a run knows that its [`CheckResult`] does not say apart, for the saved history.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RunFacts {
+    /// Stopped before every batch was asked.
+    pub stopped: bool,
+    /// A batch failed or was never run.
+    pub failed: bool,
+    /// More files than one check takes.
+    pub file_limit: bool,
+    /// The commit id a `since` check was made against, whatever name was typed.
+    pub commit: Option<String>,
+    /// Every finding counted by its rule id in lower case, before the list is cut.
+    pub rule_counts: BTreeMap<String, Counts>,
 }
 
 /// Everything a check needs, so callers and tests pass one value.
@@ -219,12 +238,25 @@ pub fn run_check_with_progress(
     args: &CheckArgs<'_>,
     progress: &dyn Fn(usize, usize),
 ) -> CheckResult {
-    let mut result = check(args, progress);
-    result.baseline = *args.mode == Mode::Baseline;
-    result
+    run_check_recorded(args, progress).0
 }
 
-fn check(args: &CheckArgs<'_>, progress: &dyn Fn(usize, usize)) -> CheckResult {
+/// [`run_check_with_progress`] with the facts the history saves beside the result.
+pub fn run_check_recorded(
+    args: &CheckArgs<'_>,
+    progress: &dyn Fn(usize, usize),
+) -> (CheckResult, RunFacts) {
+    let mut facts = RunFacts::default();
+    let mut result = check(args, progress, &mut facts);
+    result.baseline = *args.mode == Mode::Baseline;
+    (result, facts)
+}
+
+fn check(
+    args: &CheckArgs<'_>,
+    progress: &dyn Fn(usize, usize),
+    facts: &mut RunFacts,
+) -> CheckResult {
     if args.rules.is_empty() {
         return CheckResult::status(
             "nothing",
@@ -241,7 +273,22 @@ fn check(args: &CheckArgs<'_>, progress: &dyn Fn(usize, usize)) -> CheckResult {
         }
         Err(e) => return CheckResult::status("failed", e),
     };
-    let range = match range::resolve_snapshot(&snapshot, args.mode) {
+    // A branch or HEAD moves: pin it to its id, so the whole check and the saved history mean one
+    // commit. A name that does not resolve is left as typed, for the message below.
+    let mut mode = args.mode.clone();
+    if let Mode::Since(name) = &mut mode {
+        let top = Path::new(&snapshot.info.toplevel);
+        let spec = format!("{name}^{{commit}}");
+        match diff::probe(top, &["rev-parse", "--verify", "--quiet", &spec]) {
+            Ok(Some(id)) => {
+                *name = id.trim().to_string();
+                facts.commit = Some(name.clone());
+            }
+            Ok(None) => {}
+            Err(e) => return CheckResult::status("failed", e),
+        }
+    }
+    let range = match range::resolve_snapshot(&snapshot, &mode) {
         Ok(Resolved::Files(range)) => range,
         Ok(Resolved::NotGit) => {
             return CheckResult::status("skipped", "This workspace is not a git repository.")
@@ -280,7 +327,7 @@ fn check(args: &CheckArgs<'_>, progress: &dyn Fn(usize, usize)) -> CheckResult {
         );
     }
     let source = Source {
-        mode: args.mode,
+        mode: &mode,
         snapshot: &snapshot,
         range: &range,
         budget,
@@ -393,6 +440,9 @@ fn check(args: &CheckArgs<'_>, progress: &dyn Fn(usize, usize)) -> CheckResult {
             index + 1
         ));
     }
+    facts.stopped = stopped_at.is_some();
+    facts.failed = !failures.is_empty() || not_ready.is_some();
+    facts.file_limit = range.capped;
     if let Some((index, message)) = not_ready {
         base.notes.push(format!(
             "Batches {} to {total} were not checked. {message}",
@@ -410,6 +460,7 @@ fn check(args: &CheckArgs<'_>, progress: &dyn Fn(usize, usize)) -> CheckResult {
     base.counts = report.counts;
     base.verdict = Some(report.verdict);
     base.file_counts = report.file_counts;
+    facts.rule_counts = report.rule_counts;
     base.findings = report.findings;
     base
 }

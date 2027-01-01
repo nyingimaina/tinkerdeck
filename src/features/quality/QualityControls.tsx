@@ -1,27 +1,19 @@
-import { lazy, Suspense, useCallback, useEffect, useState, type ChangeEvent } from "react";
+import { useEffect,useState, type ChangeEvent } from "react";
 import ZestButton from "jattac.libs.web.zest-button";
 import ZestTextbox from "jattac.libs.web.zest-textbox";
-import type { CheckMode, CheckResult } from "../../api/quality";
+import type { CheckMode } from "../../api/quality";
 import { api, errorText } from "../../api/tauri";
 import { stepText } from "../../shared/tasks/taskRegistry";
 import { trackTask } from "../../shared/tasks/trackTask";
 import type { CommitInfo } from "../../state/git";
 import { PLAIN_CLICK } from "./chartStyle";
 import { dismissResult, MODE_LABELS, startCheck, stopCheck, useCheckRun, type CheckRange } from "./checkRuns";
-import type { Selection } from "./reportModel";
+import { LatestSaved } from "./LatestSaved";
+import { DetailPane, Outcome, type Detail } from "./Outcome";
 import styles from "./Quality.module.css";
-
-// The chart library is only loaded once there is a finished check to draw (A2).
-const QualityReport = lazy(() => import("./QualityReport").then((m) => ({ default: m.QualityReport })));
-const FindingDetail = lazy(() => import("./FindingDetail").then((m) => ({ default: m.FindingDetail })));
 
 /** How many recent commits the picker offers; an older one can be typed. */
 export const RECENT_COMMITS = 50;
-
-interface Detail {
-  result: CheckResult;
-  selection: Selection;
-}
 
 interface Props {
   workspaceId: string;
@@ -175,6 +167,11 @@ export function QualityControls({ workspaceId, included, waiting, workspaceName,
         </div>
       )}
 
+      {/* Nothing in memory, as after the tab was closed or the app restarted (R1). */}
+      {!running && !result && !finished && (
+        <LatestSaved workspaceId={workspaceId} workspaceName={workspaceName} active={active} onDetail={setDetail} />
+      )}
+
       {result && result.status !== "needsConfirmation" && (
         <Outcome result={result} workspaceName={workspaceName} onDetail={setDetail} />
       )}
@@ -203,60 +200,7 @@ export function QualityControls({ workspaceId, included, waiting, workspaceName,
         </>
       )}
 
-      {active && detail && (
-        <Suspense fallback={null}>
-          <FindingDetail result={detail.result} selection={detail.selection} onClose={() => setDetail(null)} />
-        </Suspense>
-      )}
+      <DetailPane detail={active ? detail : null} onClose={() => setDetail(null)} />
     </div>
-  );
-}
-
-interface OutcomeProps {
-  result: CheckResult;
-  workspaceName: string;
-  onDetail: (detail: Detail) => void;
-}
-
-function Outcome({ result, workspaceName, onDetail }: OutcomeProps) {
-  const bad = result.status === "failed" || result.status === "notReady";
-  const select = useCallback((selection: Selection) => onDetail({ result, selection }), [result, onDetail]);
-  return (
-    <section className={styles.stack} aria-label="Check result">
-      {/* A done result's message only says it was truncated, which the banner states, and the banner comes first. */}
-      {result.message && result.status !== "done" && (
-        <p className={bad ? styles.error : undefined} role={bad ? "alert" : "status"}>
-          {bad ? `Check failed: ${result.message}` : result.message}
-        </p>
-      )}
-      {result.status === "done" && (
-        <Suspense fallback={<p role="status">Drawing the report…</p>}>
-          <QualityReport result={result} workspaceName={workspaceName} onSelect={select} />
-        </Suspense>
-      )}
-      {/* A finished report states these itself. */}
-      {result.status !== "done" && result.notes.length > 0 && (
-        <ul className={styles.notes} aria-label="Not checked">
-          {result.notes.map((note) => (
-            <li key={note}>{note}</li>
-          ))}
-        </ul>
-      )}
-      {result.files.length > 0 && (
-        <details>
-          <summary>Files checked ({result.files.length})</summary>
-          <ul className={styles.list}>
-            {result.files.map((file) => (
-              <li key={file} className={styles.path}>
-                {file}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {result.skippedBinary.length > 0 && (
-        <p className={styles.hint}>Skipped binary files: {result.skippedBinary.join(", ")}</p>
-      )}
-    </section>
   );
 }

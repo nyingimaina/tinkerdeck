@@ -287,7 +287,7 @@ describe("revision 1 window integration (R2, R3, R4, R5, A1, A2)", () => {
     expect(screen.queryByRole("tab", { name: "Git" })).toBeNull();
     expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
     const footer = screen.getByRole("contentinfo", { name: "Status" });
-    expect(within(footer).getByRole("button", { name: /main/ })).toBeInTheDocument();
+    expect(await within(footer).findByRole("button", { name: /main/ })).toBeInTheDocument();
     expect(within(screen.getByRole("banner")).queryByText("main")).toBeNull();
 
     let region = await openGitTab();
@@ -355,7 +355,7 @@ describe("revision 1 window integration (R2, R3, R4, R5, A1, A2)", () => {
     const menu = await openTabMenu(tab("Git"));
     await userEvent.click(within(menu).getByRole("menuitem", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("tab", { name: "Git" })).toBeNull());
-    expect(tab(/api/)).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(tab(/api/)).toHaveAttribute("aria-selected", "true"));
     expect(screen.queryByRole("region", { name: "Git" })).toBeNull();
     expect(document.querySelectorAll('section[aria-label="Git"]')).toHaveLength(1);
 
@@ -419,7 +419,7 @@ describe("revision 1 window integration (R2, R3, R4, R5, A1, A2)", () => {
     render(<App />);
     await screen.findByRole("button", { name: "Edit Qonsol" });
     footer = screen.getByRole("contentinfo", { name: "Status" });
-    const branch = within(footer).getByRole("button", { name: /main/ });
+    const branch = await within(footer).findByRole("button", { name: /main/ });
     await userEvent.click(branch);
     const region = await screen.findByRole("region", { name: "Git" }, { timeout: 5000 });
     expect(screen.getAllByRole("tab", { name: "Git" })).toHaveLength(1);
@@ -453,7 +453,7 @@ describe("revision 1 window integration (R2, R3, R4, R5, A1, A2)", () => {
     render(<App />);
     await openApp();
     const footer = screen.getByRole("contentinfo", { name: "Status" });
-    expect(within(footer).getByRole("button", { name: /main/ })).toBeInTheDocument();
+    expect(await within(footer).findByRole("button", { name: /main/ })).toBeInTheDocument();
 
     const region = await openGitTab();
     const switchMenu = async () => {

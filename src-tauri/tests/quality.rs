@@ -14,9 +14,11 @@ use tinkerdeck_lib::features::hakiri::generate::generate_with_selection_spawner;
 use tinkerdeck_lib::features::hakiri::session;
 use tinkerdeck_lib::features::hakiri::sidecar::Spawner;
 use tinkerdeck_lib::features::quality::commands::{
-    admit_check, availability, delete_rule, rules_view, save_rule, set_default_enabled,
+    admit_check, availability, check_and_record, delete_rule, rules_view, save_rule,
+    set_default_enabled,
 };
 use tinkerdeck_lib::features::quality::findings::{count, parse_findings, Finding, MAX_FIX_CHARS};
+use tinkerdeck_lib::features::quality::history;
 use tinkerdeck_lib::features::quality::range::{resolve, Mode, Resolved, MAX_RANGE_FILES};
 use tinkerdeck_lib::features::quality::report::{build, Verdict, MAX_FINDINGS};
 use tinkerdeck_lib::features::quality::rules::{
@@ -26,7 +28,7 @@ use tinkerdeck_lib::features::quality::stack;
 use tinkerdeck_lib::features::quality::starter::{describe_stack, generate, needed, parse_starter};
 use tinkerdeck_lib::features::quality::store::RuleStore;
 use tinkerdeck_lib::features::quality::{
-    run_check, run_check_with_progress, CheckArgs, CheckResult,
+    run_check, run_check_recorded, run_check_with_progress, CheckArgs, CheckResult,
 };
 
 // -------------------------------------------------------------------------------- fixtures
@@ -110,7 +112,9 @@ while ($true) {
   switch ($request.method) {
     'hello' { Send $id ([ordered]@{}) }
     'setup' {
-      if ($cfg.notReady) {
+      $asked = 0
+      if (Test-Path -LiteralPath $cfg.capture) { $asked = ([System.IO.File]::ReadAllLines($cfg.capture)).Length }
+      if ($cfg.notReady -and $asked -ge [int]$cfg.notReadyAfter) {
         Send $id ([ordered]@{ ready = $false; details = $cfg.notReady; nextSteps = @('Sign in to Hakiri') })
       } else {
         Send $id ([ordered]@{ ready = $true })
@@ -165,6 +169,13 @@ impl Stub {
     /// Hakiri reports it is not ready to answer.
     fn not_ready(details: &str) -> Stub {
         Stub::building(serde_json::json!({ "text": "", "notReady": details }))
+    }
+
+    /// Answers `answered` requests with `text`, then reports it is not ready.
+    fn not_ready_after(answered: usize, text: &str) -> Stub {
+        Stub::building(
+            serde_json::json!({ "text": text, "notReady": "Signed out.", "notReadyAfter": answered }),
+        )
     }
 
     /// Answers each request in turn from `texts`, waiting for `gate` before each, so a test can
@@ -277,18 +288,22 @@ fn r1_a_change_over_the_file_limit_never_reads_as_a_complete_check() {
     let stub = Stub::answering(r#"{"findings":[]}"#);
     let spawner = stub.spawner();
     let rules = defaults();
-    let run = |id: &str| {
-        run_check(&CheckArgs {
-            root,
-            mode: &Mode::Uncommitted,
-            rules: &rules,
-            request_id: id,
-            accept_secrets: false,
-            tool: None,
-            model: None,
-            spawner: &spawner,
-        })
+    let run_recorded = |id: &str| {
+        run_check_recorded(
+            &CheckArgs {
+                root,
+                mode: &Mode::Uncommitted,
+                rules: &rules,
+                request_id: id,
+                accept_secrets: false,
+                tool: None,
+                model: None,
+                spawner: &spawner,
+            },
+            &|_, _| {},
+        )
     };
+    let run = |id: &str| run_recorded(id).0;
 
     let empty = run("r1-capped-empty");
     assert_eq!(empty.status, "nothing");
@@ -296,8 +311,11 @@ fn r1_a_change_over_the_file_limit_never_reads_as_a_complete_check() {
     assert!(empty.message.expect("message").contains("not checked"));
 
     write(root, "a.rs", "two\n");
-    let done = run("r1-capped-done");
+    let (done, facts) = run_recorded("r1-capped-done");
     assert_eq!(done.status, "done", "{:?}", done.message);
+    // R3: the history is told the limit was hit, so the graphs can mark the run.
+    assert!(facts.file_limit && !facts.stopped && !facts.failed);
+    assert!(done.partly_checked.is_empty());
     assert!(done.truncated);
     assert!(done.notes.iter().any(|note| note.contains("first")));
 }
@@ -2730,4 +2748,275 @@ fn r12_user_edits_while_hakiri_works_are_kept() {
     );
     assert_eq!(store.workspace_rules("w1")[0].text, "Keep it simple.");
     assert!(store.stack_done("w1"));
+}
+
+// ------------------------------------------------------- A5 characterization: the check result
+
+/// Pins the shape the window reads today, so saving history cannot change it (USR-004).
+#[test]
+fn a5_characterization_a_finished_check_result_keeps_its_shape() {
+    let repo = repo_with("a.rs");
+    write(repo.path(), "a.rs", "one\ntwo\n");
+    let stub = Stub::answering(
+        r#"{"findings":[{"rule":"no-injection","file":"a.rs","line":2,"severity":"high","reason":"Joins user text."}]}"#,
+    );
+    let rules = defaults();
+    let result = run_check(&CheckArgs {
+        root: repo.path(),
+        mode: &Mode::Uncommitted,
+        rules: &rules,
+        request_id: "a5-shape",
+        accept_secrets: false,
+        tool: None,
+        model: None,
+        spawner: &stub.spawner(),
+    });
+    let rule = rules
+        .iter()
+        .find(|r| r.id == "no-injection")
+        .expect("shipped rule");
+    assert_eq!(
+        serde_json::to_value(&result).expect("json"),
+        serde_json::json!({
+            "status": "done",
+            "message": null,
+            "findings": [{
+                "ruleId": "no-injection",
+                "ruleName": rule.text,
+                "ruleCheck": rule.check,
+                "file": "a.rs",
+                "line": 2,
+                "severity": "high",
+                "reason": "Joins user text.",
+                "fix": null,
+            }],
+            "counts": { "high": 1, "medium": 0, "low": 0 },
+            "verdict": "blocking",
+            "fileCounts": [{ "file": "a.rs", "high": 1, "medium": 0, "low": 0 }],
+            "files": ["a.rs"],
+            "skippedBinary": [],
+            "secretFiles": [],
+            "truncated": false,
+            "baseline": false,
+            "notes": [],
+            "partlyChecked": [],
+            "included": "Staged, unstaged and new (untracked) text files. Deleted and binary files are skipped.",
+        })
+    );
+}
+
+// --------------------------------------------------------- R1-R3 what the history is told
+
+#[test]
+fn r1_r3_a_run_reports_whether_it_was_stopped_or_had_failed_batches() {
+    let repo = three_batches();
+    let rules = defaults();
+    let run = |stub: &Stub, id: &str, stop_after_one: bool| {
+        let spawner = stub.spawner();
+        run_check_recorded(
+            &CheckArgs {
+                root: repo.path(),
+                mode: &Mode::Uncommitted,
+                rules: &rules,
+                request_id: id,
+                accept_secrets: false,
+                tool: None,
+                model: None,
+                spawner: &spawner,
+            },
+            &|done, _| {
+                if stop_after_one && done == 1 {
+                    session::global().cancel(id);
+                }
+            },
+        )
+    };
+
+    let (done, facts) = run(&Stub::answering(NO_FINDINGS), "r1-facts-whole", false);
+    assert_eq!(done.status, "done");
+    assert!(!facts.stopped && !facts.failed && !facts.file_limit);
+
+    let (done, facts) = run(&Stub::answering(ONE_LOW), "r1-facts-stop", true);
+    assert_eq!(done.status, "done");
+    assert!(facts.stopped && !facts.failed);
+    assert_eq!(facts.rule_counts.get("x").map(|c| c.low), Some(1));
+
+    let stub = Stub::failing_on(NO_FINDINGS, "big3.rs");
+    let (done, facts) = run(&stub, "r1-facts-fail", false);
+    assert_eq!(done.status, "done");
+    assert!(facts.failed && !facts.stopped);
+}
+
+#[test]
+fn r3_a_run_hakiri_stopped_being_ready_for_is_saved_as_failed_and_not_plotted() {
+    let repo = three_batches();
+    // A whole-project check reads tracked files only.
+    git(repo.path(), &["add", "."]);
+    git(repo.path(), &["commit", "-q", "-m", "big"]);
+    let rules = defaults();
+    let config = tempdir().expect("config dir");
+    let stub = Stub::not_ready_after(1, NO_FINDINGS);
+    let result = check_and_record(
+        &CheckArgs {
+            root: repo.path(),
+            mode: &Mode::Baseline,
+            rules: &rules,
+            request_id: "r3-unready-midway",
+            accept_secrets: false,
+            tool: None,
+            model: None,
+            spawner: &stub.spawner(),
+        },
+        config.path(),
+        "w",
+        || vec!["w".to_string()],
+        &|_, _| {},
+    );
+    assert_eq!(result.status, "done", "{:?}", result.message);
+    assert_eq!(stub.requests(), 1, "{:?}", result.notes);
+    assert!(
+        result.notes.iter().any(|note| note.contains("Signed out.")),
+        "{:?}",
+        result.notes
+    );
+
+    let known = ["w".to_string()];
+    let saved = history::page(config.path(), &known, "w", 1).expect("history");
+    assert_eq!(saved.total, 1);
+    assert!(saved.entries[0].summary.failed && !saved.entries[0].summary.stopped);
+    assert!(history::trends(config.path(), &known, "w")
+        .expect("trends")
+        .is_empty());
+}
+
+#[test]
+fn r2_counts_per_rule_are_taken_before_the_list_is_cut() {
+    let findings: Vec<Finding> = (1..=MAX_FINDINGS as u32 + 7)
+        .map(|line| Finding {
+            rule_id: "No-Injection".into(),
+            rule_name: None,
+            rule_check: None,
+            file: "a.rs".into(),
+            line,
+            severity: Severity::Low,
+            reason: "Joins user text.".into(),
+            fix: None,
+        })
+        .collect();
+    let report = build(findings);
+    assert_eq!(report.findings.len(), MAX_FINDINGS);
+    assert_eq!(
+        report.rule_counts.get("no-injection").map(|c| c.low),
+        Some(MAX_FINDINGS as u32 + 7)
+    );
+}
+
+// ------------------------------------------------------------- R1 a finished check is saved
+
+#[test]
+fn r2_a_check_since_a_branch_saves_the_commit_id_it_was_made_against() {
+    let repo = repo_with("a.rs");
+    git(repo.path(), &["branch", "base"]);
+    write(repo.path(), "a.rs", "two\n");
+    let head = Command::new("git")
+        .args(["rev-parse", "base"])
+        .current_dir(repo.path())
+        .output()
+        .expect("git runs");
+    let id = String::from_utf8_lossy(&head.stdout).trim().to_string();
+    let rules = defaults();
+    let config = tempdir().expect("config dir");
+    let stub = Stub::answering(NO_FINDINGS);
+    let result = check_and_record(
+        &CheckArgs {
+            root: repo.path(),
+            mode: &Mode::Since("base".into()),
+            rules: &rules,
+            request_id: "r2-since-branch",
+            accept_secrets: false,
+            tool: None,
+            model: None,
+            spawner: &stub.spawner(),
+        },
+        config.path(),
+        "w",
+        || vec!["w".to_string()],
+        &|_, _| {},
+    );
+    assert_eq!(result.status, "done", "{:?}", result.message);
+
+    let known = ["w".to_string()];
+    let saved = history::page(config.path(), &known, "w", 1).expect("history");
+    assert_eq!(id.len(), 40);
+    assert_eq!(
+        saved.entries[0].summary.commit.as_deref(),
+        Some(id.as_str())
+    );
+}
+
+#[test]
+fn r1_r2_a_finished_check_is_saved_once_unless_its_workspace_was_removed_while_it_ran() {
+    let repo = repo_with("a.rs");
+    write(repo.path(), "a.rs", "two\n");
+    let rules = defaults();
+    let config = tempdir().expect("config dir");
+    let stub = Stub::answering(NO_FINDINGS);
+    let spawner = stub.spawner();
+    let run = |id: &str, known: &[&str]| {
+        check_and_record(
+            &CheckArgs {
+                root: repo.path(),
+                mode: &Mode::Uncommitted,
+                rules: &rules,
+                request_id: id,
+                accept_secrets: false,
+                tool: None,
+                model: None,
+                spawner: &spawner,
+            },
+            config.path(),
+            "w",
+            || known.iter().map(|id| id.to_string()).collect(),
+            &|_, _| {},
+        )
+    };
+    let total = || {
+        history::page(config.path(), &["w".to_string()], "w", 1)
+            .expect("history")
+            .total
+    };
+
+    assert_eq!(run("r1-record-removed", &[]).status, "done");
+    assert_eq!(total(), 0);
+    assert_eq!(run("r1-record-kept", &["w"]).status, "done");
+    assert_eq!(total(), 1);
+}
+
+#[test]
+fn r1_a_history_that_cannot_be_written_leaves_the_result_as_it_was() {
+    let repo = repo_with("a.rs");
+    write(repo.path(), "a.rs", "two\n");
+    let rules = defaults();
+    let config = tempdir().expect("config dir");
+    // A file where the history folder belongs.
+    write(config.path(), "quality-history", "in the way");
+    let stub = Stub::answering(NO_FINDINGS);
+    let result = check_and_record(
+        &CheckArgs {
+            root: repo.path(),
+            mode: &Mode::Uncommitted,
+            rules: &rules,
+            request_id: "r1-record-blocked",
+            accept_secrets: false,
+            tool: None,
+            model: None,
+            spawner: &stub.spawner(),
+        },
+        config.path(),
+        "w",
+        || vec!["w".to_string()],
+        &|_, _| {},
+    );
+    assert_eq!(result.status, "done");
+    assert_eq!(result.message, None);
 }

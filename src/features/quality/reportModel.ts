@@ -1,5 +1,5 @@
 // What the report says and which findings a click means (R6, R7, R8). No React, no calls.
-import type { CheckResult, Finding, Severity, Verdict } from "../../api/quality";
+import type { CheckResult, Finding, Severity, SeverityCounts, Verdict } from "../../api/quality";
 import { SEVERITIES } from "./chartStyle";
 
 /** Findings listed; the rest are counted in words (R8). */
@@ -20,6 +20,10 @@ const VERDICTS: Record<Verdict, string> = {
 export function verdictWord(verdict: Verdict, truncated: boolean): string {
   return truncated && verdict === "clean" ? "Clean in the part checked" : VERDICTS[verdict];
 }
+
+/** The counts by severity in words. */
+export const severityText = (counts: SeverityCounts): string =>
+  SEVERITIES.map((s) => `${s.label} ${counts[s.value]}`).join(" · ");
 
 export const severityOf = (severity: Severity) => SEVERITIES.find((s) => s.value === severity);
 

@@ -1,0 +1,25 @@
+{
+  "summary": "Nothing is built. The developer changes no app file, and the existing checks are run on the app as it is and reported. The only component is the record of the results, .devteam/runs/20270101-110528/checks.jsonl, which DevTeam's engine writes as checks run; it is inside the declared scope and is not edited by hand. The check definitions in .devteam/pack/pack.json are only read: they are run from the project root with their commands and baselines unchanged. They are: no-secrets, no-debug-leftovers, tauri-no-invoke-in-features, tauri-no-panics, tauri-csp-set, tauri-least-privilege, tauri-no-signing-key, tauri-versions, tauri-web-typecheck, tauri-web-tests, tauri-web-build, tauri-rust-format, tauri-rust-lints, tauri-rust-tests and tauri-rust-build. Each is reported as passed, failed or not run, and the latest result on the unchanged app is the one that counts. A failure is reported and left unfixed, and known debt is judged against the existing baselines. Anything not executed is named as not run, never counted as passed. This includes the Rust test marked ignored (the real-Hakiri check in src-tauri/tests/hakiri_real.rs) and, unless run, the script tests scripts/ship.tests.ps1 and scripts/close-running.tests.ps1, which are not among the pack checks. The installer is not built, signed or published. Build output goes to dist, src-tauri/target and src-tauri/gen, which .gitignore already excludes, as it does coverage. .gitignore does not exclude test-results, so no run may leave that folder in the project: any report written there goes to the scratch folder or is removed. The version is 4.0.12 in package.json, Cargo.toml, Cargo.lock and tauri.conf.json, so cargo has no version change to write into the lock file. No new scaling, permissions, dependencies or content security policy change: the shipped app is untouched, and the only cost is running the checks.",
+  "impact": {
+    "touches": [],
+    "reuses": [
+      "The check definitions in .devteam/pack/pack.json (read and run, not changed)",
+      "The tools .devteam/pack/tools/check-versions.mjs and .devteam/pack/tools/rust_gate.mjs",
+      "The baselines .devteam/adoption/rust-fmt-baseline.txt and .devteam/adoption/rust-lint-baseline.txt",
+      "The npm scripts lint, test and build, and the existing tests beside src and in src-tauri/tests",
+      "The engine's own check log for this run, .devteam/runs/20270101-110528/checks.jsonl"
+    ],
+    "adds": []
+  },
+  "scope": [
+    ".devteam/runs/20270101-110528/**"
+  ],
+  "components": [
+    {
+      "name": "ExistingChecksReport",
+      "path": ".devteam/runs/20270101-110528/checks.jsonl",
+      "requirements": ["R1"]
+    }
+  ],
+  "additions": []
+}

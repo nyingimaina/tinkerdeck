@@ -1,0 +1,24 @@
+{
+  "summary": "Nothing is built. The developer changes no app file, and the existing checks are run on the app as it is and reported. The checks are the ones in .devteam/pack/pack.json, run from the project root with their commands and baselines unchanged: no-secrets, no-debug-leftovers, tauri-no-invoke-in-features, tauri-no-panics, tauri-csp-set, tauri-least-privilege, tauri-no-signing-key, tauri-versions, tauri-web-typecheck, tauri-web-tests, tauri-web-build, tauri-rust-format, tauri-rust-lints, tauri-rust-tests and tauri-rust-build. Each is reported as passed, failed or not run; a failure is reported and left unfixed, and known debt is judged against the existing baselines. Anything not executed is named as not run, never counted as passed: this includes the Rust tests marked ignored (for example the real-Hakiri check in src-tauri/tests/hakiri_real.rs) and, unless run, the script tests scripts/ship.tests.ps1 and scripts/close-running.tests.ps1, which are not among the pack checks. The installer is not built, signed or published. Build and test output goes to dist, coverage and src-tauri/target, which .gitignore already excludes. The version in Cargo.lock, Cargo.toml and tauri.conf.json is the same (4.0.12), so a version mismatch will not make cargo rewrite the lock file. The one scope entry is DevTeam's own folder for this run, so no app file may change. No new scaling, permissions, dependencies or runtime cost: the shipped app is untouched, and the only cost is one run of the checks.",
+  "impact": {
+    "touches": [],
+    "reuses": [
+      "The check definitions in .devteam/pack/pack.json",
+      "The tools .devteam/pack/tools/check-versions.mjs and .devteam/pack/tools/rust_gate.mjs",
+      "The baselines .devteam/adoption/rust-fmt-baseline.txt and .devteam/adoption/rust-lint-baseline.txt",
+      "The npm scripts lint, test and build, and the existing tests beside src and in src-tauri/tests"
+    ],
+    "adds": []
+  },
+  "scope": [
+    ".devteam/runs/20270101-110528/**"
+  ],
+  "components": [
+    {
+      "name": "ExistingChecksRun",
+      "path": ".devteam/pack/pack.json",
+      "requirements": ["R1"]
+    }
+  ],
+  "additions": []
+}

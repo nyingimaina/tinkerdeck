@@ -1,0 +1,245 @@
+{
+  "id": "t-20270101-110326-4c69",
+  "created": "2027-01-01T11:03:26.4529024Z",
+  "updated": "2027-01-01T11:10:02.670409Z",
+  "turns": [
+    {
+      "who": "you",
+      "text": "For quality checks, we need to allow user to optionally configure their db, and then have hakiri inspect both the DB against the code and verify that the schema is enterprise level of solid and relationalness and speed and security and normalization and indexing e.t.c thoughts? receommendations? gaps? critique?",
+      "at": "2027-01-01T11:04:05.6162401Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Good idea, and worth building. The check today only reads code from git and sends it to Hakiri as text. I found no database support in it.\n\n**What I recommend**\n1. The app reads the database, not Hakiri. It takes only the structure (tables, columns, keys, indexes, constraints, permissions), never rows, and never changes anything. Hakiri gets that as text and never sees the password.\n2. Let plain code find the facts: no primary key, foreign key without an index, duplicate indexes, money stored as float. These are repeatable and free.\n3. Let Hakiri judge what needs judgement: normalization, missing relationships, and whether the code and schema agree.\n4. Make it its own \u0022Database\u0022 check, with its own rules and results.\n\n**Gaps in the current check**\n- A large project is sent in separate batches, so Hakiri may not see a query and its table together.\n- A result needs a file and line. A problem in the live database has neither, so results need a table or column location.\n- The rules are written for changed lines of code, so schema rules need to be separate.\n\n**Critique**\n- \u0022Enterprise level\u0022 can\u0027t be checked as it stands. It has to become a list of named rules, each with a severity.\n- Speed can only be partly judged. A development database has little data, so I would report speed risks, not claim it is fast.\n- Normalization findings are opinions. Some duplication is deliberate, so you should be able to accept a finding once and not see it again.\n- Table and column names go to your AI provider. The screen should say so.\n- \u0022Code against database\u0022 is probably the most valuable part: columns the code expects but the database lacks, and migrations never applied. Raw SQL and ORM mappings make it imperfect.\n\nI can build from this now. The one thing that shapes the first version is which database to support.",
+      "at": "2027-01-01T11:04:05.6163869Z",
+      "seconds": 39
+    },
+    {
+      "who": "you",
+      "text": "mariadb, sql server, sqlite. Wrapped in providers so the common parts are DRY. also db connection should be centralized and available to editor if we\u0027ve loaded an sql file. Also we should be able to configure multiple connections, select a default and have them all available to the sql editors",
+      "at": "2027-01-01T11:06:41.6664546Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Agreed. I\u0027d build it as one shared database layer with a provider each for MariaDB, SQL Server and SQLite.\n\n**Shared by all three:** saved connections, the default, testing a connection, one common shape for schema and results, and most check rules.\n**In each provider:** how to connect, how to read the schema, how to run SQL, and the rules that only apply to that engine.\n\nThe quality check and the SQL editor would both use this layer.\n\n**Connections**\n- The editor has a connection picker for \u0060.sql\u0060 files, starting on your default.\n- I suggest one list for the whole app, with each workspace able to pick its own default, so one project\u0027s script is less likely to run against another\u0027s database.\n- Passwords go in Windows Credential Manager, not in the app\u0027s settings file. SQLite needs only a file path, and SQL Server can also use your Windows login.\n\n**Build order**\n1. Connections and the three providers.\n2. Using them in the SQL editor.\n3. The database quality check.\n\nAll of this is new: I found no database driver, and no query running or code completion in the editor. One thing to settle is what the editor does with a connection. My earlier \u0022never changes anything\u0022 rule was for the quality check. Running your own SQL is different.",
+      "at": "2027-01-01T11:06:41.6664573Z",
+      "seconds": 31
+    },
+    {
+      "who": "you",
+      "text": "Run any SQL, plus table and column suggestions",
+      "at": "2027-01-01T11:07:37.3837938Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Understood: the editor runs any SQL you give it, and suggests table and column names from the selected connection.\n\n**What I\u0027d include, unless you say otherwise**\n- Ctrl\u002BEnter runs the selected text, or the statement at the cursor.\n- Results and database errors show below the editor.\n- Large results are cut off at a row limit, and the screen says so.\n- A running query can be cancelled.\n- Suggestions refresh after a statement changes the schema, and there is a manual refresh.\n\nThe risk with running anything is that a DELETE or DROP against the wrong connection may not be recoverable. The question below is whether you want a guard for that. It wouldn\u0027t limit what you can run.\n\nI have enough to build from now.",
+      "at": "2027-01-01T11:07:37.3837968Z",
+      "seconds": 17
+    },
+    {
+      "who": "you",
+      "text": "Ask only on connections I mark as protected",
+      "at": "2027-01-01T11:08:07.7815995Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Got it. Only connections you mark as protected will ask first. The others run straight away.\n\nOn a protected connection, I\u0027d do this:\n- Reading data runs without asking.\n- Anything that changes data or structure asks first, naming the connection and showing the statement.\n- If the editor can\u0027t tell what a statement does, such as a stored procedure call, it asks.\n\nThis guards against mistakes. It is not a security lock.\n\n**What would be built, in order**\n1. Shared connections with MariaDB, SQL Server and SQLite providers, a default, and the protected mark.\n2. In the SQL editor: a connection picker, running any SQL, and table and column suggestions.\n3. A database quality check that reads structure only and compares it with your code.\n\nThat is enough to build from. It is a lot for one go, so you could build steps 1 and 2 first and the check after.",
+      "at": "2027-01-01T11:08:07.7816022Z",
+      "seconds": 12
+    },
+    {
+      "who": "you",
+      "text": "for sql editors, could we add a collapisble chat pane, that discusses the db via selected connection and even can do ddl, and dml?",
+      "at": "2027-01-01T11:09:20.4585722Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Yes, and it fits well on top of the shared connections. The chat pane would collapse beside a \u0060.sql\u0060 editor and talk about whichever connection is selected there. It would get that database\u0027s structure and your open script, so it can explain tables, write queries and draft DDL and DML.\n\n**One catch:** today the app sends Hakiri a single request and reads back one text answer. So the app would have to keep the chat history and send it with each message. Running SQL would also be the app\u0027s job, not Hakiri\u0027s, so the password stays on your computer and the protected mark still applies.\n\n**What I\u0027d include unless you say otherwise**\n- The chat shows which connection it\u0027s using. Switching connection starts a new chat, so advice about one database isn\u0027t run on another.\n- Each SQL block has Run and \u0022Insert into editor\u0022 buttons.\n- Rows from your tables aren\u0027t sent to the AI unless you attach a result yourself. Database errors can be sent back so it can fix its SQL, though an error message can contain a data value.\n\nI\u0027d build it after connections and the SQL editor. The main thing to decide is who presses Run on SQL the AI writes. It can be wrong, and a bad DELETE or DROP may not be recoverable.",
+      "at": "2027-01-01T11:09:20.4585748Z",
+      "seconds": 26
+    },
+    {
+      "who": "you",
+      "text": "I click Run on each statement",
+      "at": "2027-01-01T11:10:02.6703542Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Settled: nothing the AI writes runs until you click Run, one statement at a time.\n\n- Each statement gets its own Run button, even when the AI writes several together. There is no \u0022run all\u0022 in the chat.\n- The AI can\u0027t run anything itself, including reads.\n- On a protected connection, a statement that changes something still asks you to confirm after you click Run.\n- The result or error shows under the statement. Rows go to the AI only if you attach them.\n\nI have enough to build. I\u0027d build in this order:\n1. Shared connections and the three database providers.\n2. The SQL editor: connection picker, running SQL and suggestions.\n3. The chat pane.\n4. The database quality check.\n\nIt\u0027s a lot for one build, so I\u0027d start with 1 and 2.",
+      "at": "2027-01-01T11:10:02.6703566Z",
+      "seconds": 12
+    }
+  ],
+  "notes": [
+    {
+      "id": "N1",
+      "kind": "observation",
+      "text": "The quality check reads only files from the git repository and sends rules plus diff or file text to Hakiri; a search of src-tauri/src and Cargo.toml showed no database driver or connection setting.",
+      "evidence": [
+        "src-tauri/src/features/quality/mod.rs:227",
+        "src-tauri/src/features/quality/mod.rs:331",
+        "search of src-tauri/src for database, connection string, postgres, sqlite: no matches"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N2",
+      "kind": "observation",
+      "text": ".sql files already count as source, so committed SQL is judged like other code, but not against a real database.",
+      "evidence": [
+        "src-tauri/src/features/quality/range.rs:88"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N3",
+      "kind": "observation",
+      "text": "Files are split into batches of limited size and each batch is judged on its own, so there is no view across the whole schema and code.",
+      "evidence": [
+        "src-tauri/src/features/quality/mod.rs:275",
+        "src-tauri/src/features/quality/mod.rs:326",
+        "src-tauri/src/features/hakiri/diff.rs:23"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N4",
+      "kind": "observation",
+      "text": "A finding must name a file in the batch and a line number, so a finding about a live database object does not fit the current result shape.",
+      "evidence": [
+        "src-tauri/src/features/quality/findings.rs:86",
+        "src-tauri/src/features/quality/findings.rs:117"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N5",
+      "kind": "observation",
+      "text": "Rule instructions are written around changed lines of code.",
+      "evidence": [
+        "src-tauri/src/features/quality/mod.rs:36",
+        "src-tauri/src/features/quality/rules.rs:132"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N6",
+      "kind": "hypothesis",
+      "text": "Proposed design: a shared database layer with MariaDB, SQL Server and SQLite providers, used by both the editor and the quality check. The check reads schema only, code finds mechanical problems, Hakiri judges the rest; no row data and no password is sent to Hakiri.",
+      "evidence": [],
+      "status": "open"
+    },
+    {
+      "id": "N7",
+      "kind": "observation",
+      "text": "The developer wants MariaDB, SQL Server and SQLite, wrapped in providers so common parts are shared; multiple configured connections with a selectable default; all available to SQL editors when a .sql file is loaded.",
+      "evidence": [
+        "developer\u0027s message in this conversation"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N8",
+      "kind": "observation",
+      "text": "The app has no database driver dependency, and a search of the editor feature found no autocompletion or run-query key binding. The editor is CodeMirror and already recognises .sql for syntax errors.",
+      "evidence": [
+        "src-tauri/Cargo.toml:28",
+        "search of src/features/editor for autocompletion, completionSource, Mod-Enter: no matches",
+        "src/features/editor/syntaxDiagnostics.ts:14"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N9",
+      "kind": "observation",
+      "text": "App settings are a Config structure saved to file, and no credential store dependency is listed; connection passwords need separate secure storage.",
+      "evidence": [
+        "src-tauri/src/model.rs:151",
+        "src-tauri/Cargo.toml:28"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N10",
+      "kind": "observation",
+      "text": "The developer wants the SQL editor to run any SQL against the chosen connection and to suggest table and column names.",
+      "evidence": [
+        "developer\u0027s message: \u0027Run any SQL, plus table and column suggestions\u0027"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N11",
+      "kind": "hypothesis",
+      "text": "Proposed editor defaults, not yet confirmed: Ctrl\u002BEnter runs the selection or current statement, results and errors below the editor, a row limit that is shown, cancel, and schema suggestions that refresh after schema changes or on demand.",
+      "evidence": [],
+      "status": "open"
+    },
+    {
+      "id": "N12",
+      "kind": "observation",
+      "text": "The developer wants confirmation before running only on connections they mark as protected; other connections run without asking.",
+      "evidence": [
+        "developer\u0027s message: \u0027Ask only on connections I mark as protected\u0027"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N13",
+      "kind": "hypothesis",
+      "text": "Proposed, not yet confirmed: on a protected connection, reads run without asking; statements that change data or structure, or whose effect cannot be told, ask first, showing the connection and statement. It guards against mistakes and is not a security boundary.",
+      "evidence": [],
+      "status": "open"
+    },
+    {
+      "id": "N14",
+      "kind": "observation",
+      "text": "The app calls Hakiri with one prompt and one system text, starts a sidecar for each request, turns streaming off and reads only the final text. No chat history or database-running ability is set up on the app side.",
+      "evidence": [
+        "src-tauri/src/features/hakiri/generate.rs:431",
+        "src-tauri/src/features/hakiri/generate.rs:453",
+        "src-tauri/src/features/hakiri/generate.rs:478"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N15",
+      "kind": "observation",
+      "text": "The developer wants a collapsible chat pane in SQL editors that discusses the database of the selected connection and can do DDL and DML.",
+      "evidence": [
+        "developer\u0027s message: \u0027could we add a collapisble chat pane, that discusses the db via selected connection and even can do ddl, and dml?\u0027"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N16",
+      "kind": "hypothesis",
+      "text": "Proposed chat defaults, not yet confirmed: the app keeps history; the AI gets structure and the open script; each statement has Insert into editor as well as Run; a new chat on connection switch; no rows sent unless attached, database errors may be sent; on a protected connection, confirmation still applies after Run. Build after connections and the editor.",
+      "evidence": [],
+      "status": "open"
+    },
+    {
+      "id": "N17",
+      "kind": "observation",
+      "text": "The developer clicks Run on each statement the chat writes; the AI runs nothing itself.",
+      "evidence": [
+        "developer\u0027s message: \u0027I click Run on each statement\u0027"
+      ],
+      "status": "confirmed"
+    }
+  ],
+  "needs": [],
+  "warnings": [],
+  "issue": "The app has no database connection, so SQL files cannot be run, completed or discussed against a real database; wanted are shared configurable MariaDB, SQL Server and SQLite connections used by the SQL editor, then a chat pane and a database quality check.",
+  "ready": true,
+  "missing": [],
+  "shared": [],
+  "wanted": [],
+  "declined": []
+}

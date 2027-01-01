@@ -19,86 +19,6 @@
       ]
     },
     {
-      "text": "spies Storage.prototype.setItem expecting no writes for prompts whose switch was never toggled; only write the opt-out on an explicit toggle.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/stdinPromptPrivacy.test.tsx",
-          "hash": "9c6e54a46b3f5a1e7004"
-        }
-      ],
-      "at": "2026-12-27T08:27:14.2946084+00:00",
-      "runs": [
-        "20261227-075746"
-      ]
-    },
-    {
-      "text": "queueRef holds the same prompt objects handed to StdinPromptPane, so a WeakMap keyed by prompt object can share live toggle state without changing onSubmit arguments.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/useStdinPrompts.ts",
-          "hash": "f1f7684bbf4ba082308c"
-        }
-      ],
-      "at": "2026-12-27T08:27:14.3172884+00:00",
-      "runs": [
-        "20261227-075746"
-      ]
-    },
-    {
-      "text": "lines 106-117 describe form controls, 148-153 claim prompt text never stored, 164-166 claim no heuristic guessing from prompt wording; all three need the new behaviour described.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "docs/stdin-prompts.md",
-          "hash": "76d65b6ae0caa0086911"
-        }
-      ],
-      "at": "2026-12-27T08:27:14.4499018+00:00",
-      "runs": [
-        "20261227-075746"
-      ]
-    },
-    {
-      "text": "app has no switch component; settings use a plain labelled checkbox, so the detection switch is a new role=switch button styled in StdinPromptPane.module.css.",
-      "role": "architect",
-      "stage": "Design",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/settings/SettingsDialog.tsx",
-          "hash": "bb4938feb66eb8f44bf1"
-        }
-      ],
-      "at": "2026-12-27T08:27:14.4821521+00:00",
-      "runs": [
-        "20261227-075746"
-      ]
-    },
-    {
-      "text": "The design puts StdinPromptChoices at src/features/terminals/stdinPrompt.ts.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/features/terminals/stdinPrompt.ts",
-          "hash": "49f438236790defdaf38"
-        }
-      ],
-      "at": "2026-12-27T08:30:52.3298404+00:00",
-      "runs": [
-        "20261227-075746"
-      ]
-    },
-    {
       "text": "The design puts StdinPromptPane at src/features/terminals/StdinPromptPane.tsx.",
       "role": "planchecker",
       "stage": "Design",
@@ -147,22 +67,6 @@
       "runs": [
         "20261227-075746",
         "20261227-121636"
-      ]
-    },
-    {
-      "text": "detection-off texts are kept in localStorage under td.stdinPromptDetectionOff (exact question text, capped 500, defensive parse/write), as explicitly allowed by arbiter A1/A3; a WeakMap live override keeps pane and submit aligned even if setItem throws.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/terminals/stdinDetectionPrefs.ts",
-          "hash": "309c4a3d761009ddb045"
-        }
-      ],
-      "at": "2026-12-27T09:39:52.6233951+00:00",
-      "runs": [
-        "20261227-075746"
       ]
     },
     {
@@ -6403,6 +6307,102 @@
       "at": "2027-01-01T11:04:39.8738579+00:00",
       "runs": [
         "20270101-092447"
+      ]
+    },
+    {
+      "text": "lists the existing checks and their commands; dist, coverage and src-tauri/target outputs are gitignored",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": ".devteam/pack/pack.json",
+          "hash": "10d39b444b33b63e8624"
+        }
+      ],
+      "at": "2027-01-01T11:09:49.9448277+00:00",
+      "runs": [
+        "20270101-110528"
+      ]
+    },
+    {
+      "text": "script tests are not among the pack checks; its installer part needs Inno Setup",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "scripts/close-running.tests.ps1",
+          "hash": "3339ab4e0c4a7a2daad1"
+        }
+      ],
+      "at": "2027-01-01T11:09:49.965625+00:00",
+      "runs": [
+        "20270101-110528"
+      ]
+    },
+    {
+      "text": "excludes dist, coverage, src-tauri/target and src-tauri/gen, but not test-results/",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": ".gitignore",
+          "hash": "53e14eaed69a1575ffec"
+        }
+      ],
+      "at": "2027-01-01T11:10:37.1743827+00:00",
+      "runs": [
+        "20270101-110528"
+      ]
+    },
+    {
+      "text": "npm test is plain \u0022vitest run\u0022; it passes no reporter or coverage flags",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "package.json",
+          "hash": "a5593cba40fe91607970"
+        }
+      ],
+      "at": "2027-01-01T11:10:37.1955105+00:00",
+      "runs": [
+        "20270101-110528"
+      ]
+    },
+    {
+      "text": "The design puts ExistingChecksRun at .devteam/pack/pack.json.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": ".devteam/pack/pack.json",
+          "hash": "10d39b444b33b63e8624"
+        }
+      ],
+      "at": "2027-01-01T11:10:37.2085654+00:00",
+      "runs": [
+        "20270101-110528"
+      ]
+    },
+    {
+      "text": "The design puts ExistingChecksReport at .devteam/runs/20270101-110528/checks.jsonl.",
+      "role": "planchecker",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": ".devteam/runs/20270101-110528/checks.jsonl",
+          "hash": "385e5780e48676a8abd1"
+        }
+      ],
+      "at": "2027-01-01T11:11:16.2760308+00:00",
+      "runs": [
+        "20270101-110528"
       ]
     }
   ]

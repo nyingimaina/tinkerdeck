@@ -1,0 +1,54 @@
+{
+  "summary": "This is a verification run on Tinkerdeck as it stands, for the builder who uses it. Nothing is added, removed or changed: the existing app is checked and the results are reported.",
+  "roles": ["The builder: runs Tinkerdeck on their own Windows machine and reads the verification results"],
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "The app is verified as it is: its files and behaviour stay unchanged, and the results of the existing checks are reported.",
+      "rationale": "The request is to verify the current app with nothing changed, so a change made during this run, even a fix, would mean something other than the current app had been verified.",
+      "acceptance": [
+        "After the run, no app source, test, configuration, version or installer file differs from how it was when the run started",
+        "The existing checks are run on the unchanged app and each is reported as passed, failed or not run; a failure is reported and left unfixed"
+      ],
+      "edgeCases": [
+        "A check that already fails on the current app is shown as failed, not hidden, skipped or repaired",
+        "Running a check leaves no new file in the project"
+      ],
+      "pitfalls": [
+        "No test, check or threshold is edited or relaxed to make the result pass",
+        "A check that could not be run is not reported as passed"
+      ],
+      "rules": [],
+      "facts": [
+        { "subject": "app files", "attribute": "changed during the run", "op": "must-not", "value": "changed", "scope": "everything outside DevTeam's own records" }
+      ]
+    }
+  ],
+  "outOfScope": [
+    "New features, fixes, refactoring or reformatting",
+    "Fixing any failure or known debt that the verification finds",
+    "Building, signing or publishing the installer"
+  ],
+  "nonFunctional": [
+    { "area": "reliability", "statement": "Verification leaves the project as it found it, apart from DevTeam's own records.", "acceptance": "Comparing the project's changed and new files before and after the run shows no difference outside the .devteam folder." }
+  ],
+  "risks": ["A check may fail on the current app for a reason that existed before this run; it is reported, not fixed."],
+  "tensions": [],
+  "glossary": ["Existing checks: the tests, type check and other automated gates the project already has."],
+  "questions": [],
+  "coverage": [
+    { "topic": "users", "status": "not-applicable", "note": "No user-facing behaviour or role changes." },
+    { "topic": "data", "status": "not-applicable", "note": "No stored information is added or changed." },
+    { "topic": "permissions", "status": "not-applicable", "note": "No access rules change." },
+    { "topic": "validation", "status": "not-applicable", "note": "No input is added or changed." },
+    { "topic": "states", "status": "not-applicable", "note": "No screen is added or changed." },
+    { "topic": "duplicates", "status": "not-applicable", "note": "Nothing new can be submitted or edited." },
+    { "topic": "volume", "status": "not-applicable", "note": "No new data or lists." },
+    { "topic": "deletion", "status": "not-applicable", "note": "Nothing can newly be deleted." },
+    { "topic": "privacy", "status": "not-applicable", "note": "No new personal or sensitive data is handled." },
+    { "topic": "quality", "status": "assumed", "note": "Quality means the project's existing checks, reported as they come out; no new targets." }
+  ],
+  "assumptions": [
+    "Verification means running the project's existing checks on the current code; failures are reported, not fixed."
+  ]
+}

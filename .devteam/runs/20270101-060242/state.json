@@ -1,0 +1,273 @@
+{
+  "runId": "20270101-060242",
+  "options": {
+    "browser": "end",
+    "visible": false,
+    "document": false,
+    "referenceFolders": [],
+    "grantedFolders": []
+  },
+  "isVerification": false,
+  "stageSeconds": {
+    "define": 157.50035649999998,
+    "design": 210.45995760000002
+  },
+  "timeCapExtensions": {},
+  "stageClockStart": {
+    "design": 0,
+    "build": 0
+  },
+  "featureRequest": "# Floating progress dialog on the existing task list (and 8 more)\r\n\r\nThis request comes from a conversation with the developer about their app.\r\nAnything marked suspected or not checked is a guess: confirm it in the code before building on it.\r\n\r\n## What this is about\r\nRun check looked broken, but it was only waiting, silently, for Hakiri to write the workspace\u0027s starting rules; long work needs to visibly show it has not hung, through one app-wide floating progress dialog that every long call uses. The developer also wants the background-terminals button to stop covering the task strip\u0027s Stop button, and new quality checks for DRY code, per-stack security and common mistakes, and behaviour under load on a 2GB server. All of these are to be built together, as separate items.\r\n\r\n## What to build or fix\r\n\r\n### 1. Floating progress dialog on the existing task list (confirmed)\r\nOne app-wide progress dialog fed by the existing task registry (do not build a second system). It opens by itself when a task the user started runs for more than about 1 second (the registry already has that delay). It floats: it does not lock the rest of the app, and it can be hidden, leaving the task in the bottom task strip. For each task it shows what is running, which workspace, and for how long. Something must always be moving: \u0027batch N of M\u0027 when known, otherwise (for example a single AI call) an indeterminate moving bar plus elapsed time. Stop appears only where the work can really be stopped. Several tasks are listed together, and a failed task says why. Silent background refreshes (such as the hourly update check and Git status) stay out. Today the registry\u0027s Task has no start time and no way to mark a task as strip-only, so both need adding.\r\n\r\nEvidence:\r\n- src/shared/tasks/taskRegistry.ts:1\r\n- src/shared/tasks/taskRegistry.ts (Task interface: no start time or strip-only field)\r\n- src/features/tasks/TaskStrip.tsx:24\r\n- src/App.tsx:2173\r\n- Developer: \u0027Suggest a global progress dialog which we would use anyway for all long running and async calls app wide\u0027\r\n- Developer: \u0027No, it floats and can be hidden\u0027\r\n\r\n### 2. Task strip shows movement and elapsed time (confirmed)\r\nThe bottom task strip gets the same always-moving sign and elapsed time as the dialog, so hidden tasks and strip-only tasks do not look hung. Today it shows a progress bar only when there is more than one batch, nothing moves otherwise, and no elapsed time is shown.\r\n\r\nEvidence:\r\n- src/shared/tasks/taskRegistry.ts:50\r\n- src/features/tasks/TaskStrip.tsx:43\r\n\r\n### 3. Writing starting rules must show as a task (confirmed)\r\nWriting a workspace\u0027s starting rules (first open of the Quality tab) is not registered as a task; it only shows the static line \u0027Preparing this workspace\u0027s rules\u2026\u0027 with Run check greyed out and no Stop, which made the developer think the app was broken. Register it on the task list so it appears in the dialog. Run check still waits for the rules, and the dialog must say that Run check becomes available afterwards. Add Stop so the user can free the button sooner. Do not simply enable Run check while rules are being written: rule writing and checks share one gate, so the check would fail with \u0027A check is already running\u0027. The Hakiri \u0027ask\u0027 call is allowed 180 seconds. Reusing the check\u0027s cancel call with the starter\u0027s request id will probably work for Stop (the starter already handles a Cancelled answer and each dialogue has its own cancellable session), but this was not verified end to end. A cancelled or failed attempt is not marked done, so it runs again the next time the tab is opened.\r\n\r\nEvidence:\r\n- src/features/quality/QualityTab.tsx:73\r\n- src/features/quality/QualityTab.tsx:79\r\n- src/features/quality/QualityTab.tsx:99\r\n- src/features/quality/QualityControls.tsx:133\r\n- src-tauri/src/features/quality/commands.rs:27\r\n- src-tauri/src/features/quality/commands.rs:365\r\n- src-tauri/src/features/quality/starter.rs:113\r\n- src-tauri/src/features/quality/starter.rs:186\r\n- src-tauri/src/features/hakiri/sidecar.rs:21\r\n- src-tauri/src/features/hakiri/sidecar.rs:143\r\n- Developer: \u0027It does eventually enable but we need a better way to let the user know that the app has not hung\u0027\r\n\r\n### 4. Move every other long call onto the task list (confirmed)\r\nThe developer asked for all other long calls to move in this same build. Still to register: manual update check, download and install; theme search, local scan and fetch; Hakiri status and model loading in settings; explorer create, rename, move and delete; workspace and command detection; workspace search (already cancellable); rules editor loads and saves (duration not measured, probably quick); the code analyzer after save (see its own item). Quick ones are fine because nothing shows under about 1 second. Quality checks, commit messages, mutating Git actions (including the ones started from Git dialogs) and the Hakiri conflict proposal are already tasks and only need to appear in the dialog; of the Git ones, only the proposal has Stop. This list came from reading the code, so check for any long call it misses.\r\n\r\nEvidence:\r\n- Developer: \u0027Also move every other long call in the app now\u0027\r\n- src/state/useUpdates.ts:45\r\n- src/state/useUpdates.ts:65\r\n- src/themes/useThemeFinder.ts:50\r\n- src/themes/useThemeFinder.ts:76\r\n- src/features/hakiri/HakiriSettings.tsx:99\r\n- src/features/explorer/useExplorerOps.ts:151\r\n- src/App.tsx:1545\r\n- src/features/apps/EditPane.tsx:173\r\n- src/features/finder/useWorkspaceSearch.ts:70\r\n- src/features/quality/RulesEditor.tsx:65\r\n- src/features/quality/checkRuns.ts:116\r\n- src/features/git/gitTask.ts:63\r\n- src/features/git/commitRuns.ts:144\r\n- src/features/git/useGitOperations.ts:37\r\n- src/App.tsx:280\r\n\r\n### 5. After-save code check: task strip only (confirmed)\r\nThe code analyzer starts by itself after a file is saved. It is registered as a task and shows in the task strip only; it never opens the floating dialog.\r\n\r\nEvidence:\r\n- src/features/editor/CodeSurface.tsx:192\r\n- src/features/editor/CodeSurface.tsx:198\r\n- src/features/editor/CodeSurface.tsx:205\r\n- Developer: \u0027Show it in the task strip only\u0027\r\n\r\n### 6. Terminals button covers the task strip\u0027s Stop button (confirmed)\r\nWhile a quality check runs, the floating background-terminals button sits on top of the strip\u0027s Stop button. The button is fixed at right 16px, bottom 38px above other content; the strip puts Stop at its far right and leaves no gap (the main area does). When the button is showing, the strip must reserve room for it (FAB_CLEARANCE_PX already exists) so Stop is beside it, never under it, for every task. The new progress dialog and the button must not cover each other either.\r\n\r\nEvidence:\r\n- Developer: \u0027the stop button in the progress section in the bottom and the FAB are stacked ontop on each other, and this is just bad design\u0027\r\n- src/features/terminals/BackgroundTerminalMenu.module.css:4\r\n- src/features/terminals/BackgroundTerminalMenu.tsx:22\r\n- src/features/tasks/TaskStrip.module.css:62\r\n- src/App.tsx:1921\r\n- src/App.tsx:2173\r\n\r\n### 7. Built-in global rule: DRY (confirmed)\r\nAdd a built-in global quality rule, on in every workspace and switchable off like the other built-ins: code is DRY unless there is a good reason for duplication, and that reason is stated (a comment saying why). Known limit, already told to the developer: a changes check judges only added or changed lines, sent in batches, so it can miss a new copy of code that sits unchanged elsewhere. Rule text and check are limited to 300 characters each. There are currently six built-in defaults.\r\n\r\nEvidence:\r\n- Developer: \u0027Code is DRY unless there is a good reason for duplication (which should be stated)\u0027\r\n- src-tauri/src/features/quality/rules.rs:133\r\n- src-tauri/src/features/quality/rules.rs:14\r\n- src-tauri/src/features/quality/mod.rs:35\r\n\r\n### 8. Built-in global rule: must cope on a 2GB server (confirmed)\r\nAdd a built-in global rule, on by default and switchable off. Developer\u0027s words: assume an EC2 server (they wrote \u0027EC3\u0027) with 2GB of RAM; all code, especially I/O, network calls, async actions, loops and so on, is flagged if it would be unduly slow on that box or would exhaust resources if it had to handle 1,000,000 iterations. Grading uses high, medium and low only, no numeric score. Grading proposed to the developer and not objected to: high = could run out of memory or connections, or crash or freeze the server, at 1,000,000 iterations; medium = finishes but is unduly slow; low = wasteful but unlikely to cause trouble. The result is the AI\u0027s judgement from reading code, not a measurement. Note: each finding\u0027s severity comes from Hakiri\u0027s answer, not from the rule, so the grading has to reach Hakiri (in the rule\u0027s check text, within 300 characters, or in the check prompt). The existing built-in \u0027no-unbounded-work\u0027 is much narrower and overlaps; avoid reporting the same line twice if practical.\r\n\r\nEvidence:\r\n- Developer: \u0027Assume we are coding for an EC3 server with 2GB of RAM ... is to be scored and flagged\u0027\r\n- Developer: \u0027Use high, medium and low\u0027\r\n- src-tauri/src/features/quality/rules.rs:133\r\n- src-tauri/src/features/quality/rules.rs:160\r\n- src-tauri/src/features/quality/findings.rs:125\r\n- src-tauri/src/features/quality/mod.rs:38\r\n\r\n### 9. Per-stack security and common-mistake rules written by Hakiri (confirmed)\r\nFor each workspace\u0027s stack, Hakiri is asked for the most common security exploits and the most common developer mistakes, both specific to the language and general to programming, and rules are added so checks look for them. Written once per workspace, including workspaces that already have rules; existing user rules are never overwritten, and the user can edit the new ones. This needs its own done marker: the current starter path runs only for a workspace with no rules and no starterDone flag, asks for at most 10 general quality rules, and add_starter refuses otherwise. Rules are capped at 40 per level and 300 characters for text and for check, so handle a workspace that is near the cap and clashes of rule ids. Only file names and manifests are sent, so the answer comes from what the model already knows, not a live search. The developer was told there is one wait on the next open of the Quality tab in each workspace, shown in the new dialog. It is a Hakiri call like starting-rules writing, so it should follow the same task, Stop and one-at-a-time gate behaviour.\r\n\r\nEvidence:\r\n- Developer: \u0027For each stack hakiri queries what are the most common security exploits or developers make ... and adds rules to have these checked\u0027\r\n- src-tauri/src/features/quality/starter.rs:24\r\n- src-tauri/src/features/quality/starter.rs:50\r\n- src-tauri/src/features/quality/starter.rs:113\r\n- src-tauri/src/features/quality/store.rs:245\r\n- src-tauri/src/features/quality/rules.rs:14\r\n- src-tauri/src/features/quality/commands.rs:27\r\n\r\n## Not part of this\r\n- A numeric score for findings; the developer chose high, medium and low.\r\n- Showing silent background refreshes (hourly update check, Git status) in the dialog or strip.\r\n- A dialog that locks the app; the developer chose a floating, hideable one.\r\n- Finding new copies of code that is unchanged elsewhere during a changes check.\r\n- Measuring real performance on a 2GB server; the rule is the AI\u0027s judgement from reading code.\r\n\r\n## Not settled yet (do not treat as fact)\r\n- After a user presses Stop on rule writing (or it fails), it runs again on the next open of the Quality tab and holds Run check again. The developer was not asked whether Stop should be remembered.\r\n- Whether a hidden dialog should reopen by itself when another long task starts, and how the user brings it back, was not discussed.\r\n- Whether the per-stack security rules and the existing starting rules are written in one Hakiri call or two was not discussed; the developer only expects one wait per workspace.\r\n- Whether the per-stack rules should be regenerated if a workspace\u0027s stack changes later was not discussed; \u0027once per workspace\u0027 is what was proposed.\r\n- The developer wrote \u0027EC3\u0027; it was read as Amazon EC2 and they did not correct it.\r\n\r\n## Requirements agreed in the conversation\r\n\r\nThe developer and the assistant already agreed these while talking. Build on them; do not ask again what they settle.\r\n\r\n- **R1**: While the Quality tab is preparing a workspace\u0027s starting rules, the user can tell that the app is still working and has not hung. Run check becomes enabled once the preparation finishes.\r\n  - Done when: While the starting rules are being written, the global progress dialog of R2 shows that work is still going on\r\n  - Done when: When the starting rules have been written, with no check running and a commit picked if \u0027Changed since a commit I pick\u0027 is selected, Run check is enabled\r\n  - Done when: Pressing the enabled Run check button starts a quality check\r\n- **R2**: The app has one global progress dialog that is used for long-running and async calls, to show the user that the app has not hung. The dialog floats without locking the rest of the app, and the user can hide it. The after-save code check of R4 is the exception and does not use the dialog.\r\n  - Done when: A long-running call, other than the after-save code check, shows the global progress dialog while it is in progress\r\n  - Done when: Long-running and async calls in different parts of the app use the same dialog\r\n  - Done when: While the dialog is shown, the user can keep using the rest of the app\r\n  - Done when: The user can hide the dialog\r\n- **R3**: Every long call in the app uses the global progress dialog of R2 in the first build, except the after-save code check of R4. Quality checks, commit messages and all Git work (including the Git dialogs and asking Hakiri about a conflict) are already on the app\u0027s list of long tasks and need to appear in the new dialog. These still need to be added: writing the starting rules; checking for, downloading and installing updates when the user asks for it; searching, reading and installing themes; loading Hakiri\u0027s status and models in settings; creating, renaming, moving and deleting files; detecting a workspace\u0027s terminals and commands; searching across the workspace; and rules editor loads and saves.\r\n  - Done when: A long quality check, commit message or Git operation, including asking Hakiri about a conflict, appears in the global progress dialog\r\n  - Done when: Each of the kinds of work listed as still needing to be added appears in the global progress dialog when it runs long\r\n- **R4**: The code check that runs after a file is saved shows in the task strip only and never opens the global progress dialog.\r\n  - Done when: A long after-save code check appears in the task strip while it is in progress\r\n  - Done when: Saving a file never causes the global progress dialog to open for the code check\r\n- **R5**: The Stop button in the task strip at the bottom of the app and the round floating background-terminals button are not stacked on top of each other.\r\n  - Done when: While a quality check is running and the round button is showing, Stop and the round button are both fully visible and do not overlap\r\n  - Done when: Pressing Stop stops the quality check, and pressing the round button does what it did before\r\n- **R6**: The quality check has a global rule that code is DRY (Don\u0027t Repeat Yourself) unless there is a good reason for duplication, and that reason is stated. This is part of this build.\r\n  - Done when: Duplicated code with no stated reason, where the check sees both copies, is reported as a finding\r\n  - Done when: Duplicated code with a stated good reason is not reported\r\n- **R7**: For each stack, Hakiri is asked for the most common security exploits and developer mistakes, both those particular to the language and those common to programming as a whole, and rules are added so that these are checked. This is part of this build.\r\n  - Done when: For a workspace with a given stack, the rules include checks for that stack\u0027s common security exploits and developer mistakes\r\n  - Done when: The added rules cover both language-specific problems and general programming problems\r\n  - Done when: A quality check reports code that breaks one of the added rules\r\n- **R8**: The quality check has a global rule that assumes the code will run on an EC3 server with 2 GB of RAM. All code sections it checks, especially I/O, network calls, async actions and loops, are scored as high, medium or low, and are flagged if they would be unduly slow on that server or would cause resource exhaustion if they had to handle 1,000,000 iterations. This is part of this build.\r\n  - Done when: A finding from this rule is marked high, medium or low, as other findings are\r\n  - Done when: Code that would be unduly slow on a server with 2 GB of RAM is flagged\r\n  - Done when: Code that would exhaust resources at 1,000,000 iterations is flagged\r\n\r\n\u003C!--devteam-requirements:eyJzdW1tYXJ5IjoiVGhpcyBidWlsZCBkb2VzIHR3byBzZXBhcmF0ZSBqb2JzLiBUaGUgZmlyc3QgaXMgdG8gbWFrZSBpdCBjbGVhciB0byB0aGUgdXNlciB0aGF0IHRoZSBhcHAgaXMgc3RpbGwgd29ya2luZywgYW5kIGhhcyBub3QgaHVuZywgZHVyaW5nIGxvbmcgd2FpdHMuIEl0IGJlZ2FuIGFzIGEgcmVwb3J0IHRoYXQgUnVuIGNoZWNrIG9uIHRoZSBRdWFsaXR5IHRhYiBkaWQgbm90IGJlY29tZSBlbmFibGVkLiBUaGUgZGV2ZWxvcGVyIGhhcyBzaW5jZSBzZWVuIHRoYXQgaXQgZG9lcyBiZWNvbWUgZW5hYmxlZCBvbmNlIHRoZSB3b3Jrc3BhY2VcdTAwMjdzIHN0YXJ0aW5nIHJ1bGVzIGhhdmUgYmVlbiB3cml0dGVuLCBzbyB0aGUgcHJvYmxlbSBpcyB0aGF0IHRoZSB3YWl0IGxvb2tzIGxpa2UgYSBoYW5nLiBUaGUgZGV2ZWxvcGVyIHdhbnRzIG9uZSBnbG9iYWwgcHJvZ3Jlc3MgZGlhbG9nIHVzZWQgZm9yIGxvbmctcnVubmluZyBhbmQgYXN5bmMgY2FsbHMgYWNyb3NzIHRoZSBhcHAsIGFuZCB3YW50cyBldmVyeSBsb25nIGNhbGwgaW4gdGhlIGFwcCBtb3ZlZCB0byBpdCBub3csIGluIHRoZSBmaXJzdCBidWlsZC4gVGhlIGRpYWxvZyBmbG9hdHMgd2l0aG91dCBsb2NraW5nIHRoZSByZXN0IG9mIHRoZSBhcHAsIHNvIHRoZSB1c2VyIGNhbiBrZWVwIHdvcmtpbmcsIGFuZCBpdCBjYW4gYmUgaGlkZGVuLiBUaGUgb25lIGV4Y2VwdGlvbiBpcyB0aGUgY29kZSBjaGVjayB0aGF0IHJ1bnMgYWZ0ZXIgYSBmaWxlIGlzIHNhdmVkLCB3aGljaCBzaG93cyBpbiB0aGUgdGFzayBzdHJpcCBvbmx5IGFuZCBuZXZlciBvcGVucyB0aGUgZGlhbG9nLiBUaGUgZGV2ZWxvcGVyIGFsc28gcmVwb3J0ZWQgdGhhdCB0aGUgU3RvcCBidXR0b24gaW4gdGhlIHByb2dyZXNzIHN0cmlwIGF0IHRoZSBib3R0b20gYW5kIHRoZSByb3VuZCBmbG9hdGluZyBidXR0b24gYXJlIHN0YWNrZWQgb24gdG9wIG9mIGVhY2ggb3RoZXIsIHdoaWNoIGlzIGJhZCBkZXNpZ24uIFRoZSBzZWNvbmQgam9iLCB3aGljaCB0aGUgZGV2ZWxvcGVyIGhhcyBhZGRlZCB0byB0aGlzIHNhbWUgYnVpbGQsIGlzIHRvIGV4dGVuZCB3aGF0IHRoZSBxdWFsaXR5IGNoZWNrIGxvb2tzIGZvcjogY29kZSBpcyBEUlkgdW5sZXNzIGEgcmVhc29uIGZvciBkdXBsaWNhdGlvbiBpcyBzdGF0ZWQsIGVhY2ggc3RhY2sgZ2V0cyBydWxlcyBmb3IgaXRzIG1vc3QgY29tbW9uIHNlY3VyaXR5IGV4cGxvaXRzIGFuZCBkZXZlbG9wZXIgbWlzdGFrZXMsIGFuZCBjb2RlIGlzIHNjb3JlZCBhcyBoaWdoLCBtZWRpdW0gb3IgbG93IGFuZCBmbGFnZ2VkIGlmIGl0IHdvdWxkIGJlIHVuZHVseSBzbG93IG9yIHJ1biBvdXQgb2YgcmVzb3VyY2VzIG9uIGEgc2VydmVyIHdpdGggMiBHQiBvZiBSQU0uIiwicmVxdWlyZW1lbnRzIjpbeyJpZCI6IlIxIiwidGV4dCI6IldoaWxlIHRoZSBRdWFsaXR5IHRhYiBpcyBwcmVwYXJpbmcgYSB3b3Jrc3BhY2VcdTAwMjdzIHN0YXJ0aW5nIHJ1bGVzLCB0aGUgdXNlciBjYW4gdGVsbCB0aGF0IHRoZSBhcHAgaXMgc3RpbGwgd29ya2luZyBhbmQgaGFzIG5vdCBodW5nLiBSdW4gY2hlY2sgYmVjb21lcyBlbmFibGVkIG9uY2UgdGhlIHByZXBhcmF0aW9uIGZpbmlzaGVzLiIsImFjY2VwdGFuY2UiOlsiV2hpbGUgdGhlIHN0YXJ0aW5nIHJ1bGVzIGFyZSBiZWluZyB3cml0dGVuLCB0aGUgZ2xvYmFsIHByb2dyZXNzIGRpYWxvZyBvZiBSMiBzaG93cyB0aGF0IHdvcmsgaXMgc3RpbGwgZ29pbmcgb24iLCJXaGVuIHRoZSBzdGFydGluZyBydWxlcyBoYXZlIGJlZW4gd3JpdHRlbiwgd2l0aCBubyBjaGVjayBydW5uaW5nIGFuZCBhIGNvbW1pdCBwaWNrZWQgaWYgXHUwMDI3Q2hhbmdlZCBzaW5jZSBhIGNvbW1pdCBJIHBpY2tcdTAwMjcgaXMgc2VsZWN0ZWQsIFJ1biBjaGVjayBpcyBlbmFibGVkIiwiUHJlc3NpbmcgdGhlIGVuYWJsZWQgUnVuIGNoZWNrIGJ1dHRvbiBzdGFydHMgYSBxdWFsaXR5IGNoZWNrIl0sInJhdGlvbmFsZSI6IlRoZSB3YWl0IGN1cnJlbnRseSBsb29rcyBsaWtlIGEgaGFuZywgYW5kIGxlZCB0aGUgZGV2ZWxvcGVyIHRvIHRoaW5rIHRoZSBxdWFsaXR5IGNoZWNrIGNvdWxkIG5vdCBiZSB1c2VkIGF0IGFsbC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJUaGUgZmlyc3QgdGltZSB0aGUgUXVhbGl0eSB0YWIgaXMgb3BlbmVkIGZvciBhIHdvcmtzcGFjZSwgd3JpdGluZyB0aGUgc3RhcnRpbmcgcnVsZXMgbXVzdCBub3QgbGVhdmUgdGhlIHVzZXIgcGVybWFuZW50bHkgdW5hYmxlIHRvIHJ1biBhIGNoZWNrIl0sInBpdGZhbGxzIjpbIkFuIGVuYWJsZWQgUnVuIGNoZWNrIGJ1dHRvbiBtdXN0IG5vdCBsZWFkIHRvIGFuIFx1MDAyN0EgY2hlY2sgaXMgYWxyZWFkeSBydW5uaW5nXHUwMDI3IGZhaWx1cmUgd2hlbiBubyBjaGVjayBpcyBydW5uaW5nIl0sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjIiLCJ0ZXh0IjoiVGhlIGFwcCBoYXMgb25lIGdsb2JhbCBwcm9ncmVzcyBkaWFsb2cgdGhhdCBpcyB1c2VkIGZvciBsb25nLXJ1bm5pbmcgYW5kIGFzeW5jIGNhbGxzLCB0byBzaG93IHRoZSB1c2VyIHRoYXQgdGhlIGFwcCBoYXMgbm90IGh1bmcuIFRoZSBkaWFsb2cgZmxvYXRzIHdpdGhvdXQgbG9ja2luZyB0aGUgcmVzdCBvZiB0aGUgYXBwLCBhbmQgdGhlIHVzZXIgY2FuIGhpZGUgaXQuIFRoZSBhZnRlci1zYXZlIGNvZGUgY2hlY2sgb2YgUjQgaXMgdGhlIGV4Y2VwdGlvbiBhbmQgZG9lcyBub3QgdXNlIHRoZSBkaWFsb2cuIiwiYWNjZXB0YW5jZSI6WyJBIGxvbmctcnVubmluZyBjYWxsLCBvdGhlciB0aGFuIHRoZSBhZnRlci1zYXZlIGNvZGUgY2hlY2ssIHNob3dzIHRoZSBnbG9iYWwgcHJvZ3Jlc3MgZGlhbG9nIHdoaWxlIGl0IGlzIGluIHByb2dyZXNzIiwiTG9uZy1ydW5uaW5nIGFuZCBhc3luYyBjYWxscyBpbiBkaWZmZXJlbnQgcGFydHMgb2YgdGhlIGFwcCB1c2UgdGhlIHNhbWUgZGlhbG9nIiwiV2hpbGUgdGhlIGRpYWxvZyBpcyBzaG93biwgdGhlIHVzZXIgY2FuIGtlZXAgdXNpbmcgdGhlIHJlc3Qgb2YgdGhlIGFwcCIsIlRoZSB1c2VyIGNhbiBoaWRlIHRoZSBkaWFsb2ciXSwicmF0aW9uYWxlIjoiVXNlcnMgbmVlZCBhIGNvbnNpc3RlbnQsIGNsZWFyIHNpZ24gdGhhdCB0aGUgYXBwIGlzIHN0aWxsIHdvcmtpbmcgZHVyaW5nIGFueSBsb25nIHdhaXQsIG5vdCBvbmx5IG9uIHRoZSBRdWFsaXR5IHRhYi4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJXaGVuIGEgY2FsbCBlbmRzLCB3aGV0aGVyIGl0IHN1Y2NlZWRzIG9yIGZhaWxzLCB0aGUgZGlhbG9nIG5vIGxvbmdlciBzaG93cyB0aGF0IGNhbGwgYXMgc3RpbGwgaW4gcHJvZ3Jlc3MiLCJIaWRpbmcgdGhlIGRpYWxvZyBkb2VzIG5vdCBzdG9wIHRoZSB3b3JrIGl0IHdhcyBzaG93aW5nIl0sInBpdGZhbGxzIjpbIlRoZSBkaWFsb2cgbXVzdCBub3QgbG9vayBmcm96ZW4gd2hpbGUgd29yayBpcyBzdGlsbCBnb2luZyBvbiJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlIzIiwidGV4dCI6IkV2ZXJ5IGxvbmcgY2FsbCBpbiB0aGUgYXBwIHVzZXMgdGhlIGdsb2JhbCBwcm9ncmVzcyBkaWFsb2cgb2YgUjIgaW4gdGhlIGZpcnN0IGJ1aWxkLCBleGNlcHQgdGhlIGFmdGVyLXNhdmUgY29kZSBjaGVjayBvZiBSNC4gUXVhbGl0eSBjaGVja3MsIGNvbW1pdCBtZXNzYWdlcyBhbmQgYWxsIEdpdCB3b3JrIChpbmNsdWRpbmcgdGhlIEdpdCBkaWFsb2dzIGFuZCBhc2tpbmcgSGFraXJpIGFib3V0IGEgY29uZmxpY3QpIGFyZSBhbHJlYWR5IG9uIHRoZSBhcHBcdTAwMjdzIGxpc3Qgb2YgbG9uZyB0YXNrcyBhbmQgbmVlZCB0byBhcHBlYXIgaW4gdGhlIG5ldyBkaWFsb2cuIFRoZXNlIHN0aWxsIG5lZWQgdG8gYmUgYWRkZWQ6IHdyaXRpbmcgdGhlIHN0YXJ0aW5nIHJ1bGVzOyBjaGVja2luZyBmb3IsIGRvd25sb2FkaW5nIGFuZCBpbnN0YWxsaW5nIHVwZGF0ZXMgd2hlbiB0aGUgdXNlciBhc2tzIGZvciBpdDsgc2VhcmNoaW5nLCByZWFkaW5nIGFuZCBpbnN0YWxsaW5nIHRoZW1lczsgbG9hZGluZyBIYWtpcmlcdTAwMjdzIHN0YXR1cyBhbmQgbW9kZWxzIGluIHNldHRpbmdzOyBjcmVhdGluZywgcmVuYW1pbmcsIG1vdmluZyBhbmQgZGVsZXRpbmcgZmlsZXM7IGRldGVjdGluZyBhIHdvcmtzcGFjZVx1MDAyN3MgdGVybWluYWxzIGFuZCBjb21tYW5kczsgc2VhcmNoaW5nIGFjcm9zcyB0aGUgd29ya3NwYWNlOyBhbmQgcnVsZXMgZWRpdG9yIGxvYWRzIGFuZCBzYXZlcy4iLCJhY2NlcHRhbmNlIjpbIkEgbG9uZyBxdWFsaXR5IGNoZWNrLCBjb21taXQgbWVzc2FnZSBvciBHaXQgb3BlcmF0aW9uLCBpbmNsdWRpbmcgYXNraW5nIEhha2lyaSBhYm91dCBhIGNvbmZsaWN0LCBhcHBlYXJzIGluIHRoZSBnbG9iYWwgcHJvZ3Jlc3MgZGlhbG9nIiwiRWFjaCBvZiB0aGUga2luZHMgb2Ygd29yayBsaXN0ZWQgYXMgc3RpbGwgbmVlZGluZyB0byBiZSBhZGRlZCBhcHBlYXJzIGluIHRoZSBnbG9iYWwgcHJvZ3Jlc3MgZGlhbG9nIHdoZW4gaXQgcnVucyBsb25nIl0sInJhdGlvbmFsZSI6IlRoZSBkZXZlbG9wZXIgYXNrZWQgZm9yIGV2ZXJ5IG90aGVyIGxvbmcgY2FsbCB0byBiZSBtb3ZlZCBub3csIHNvIHRoYXQgbm8gbG9uZyB3YWl0IGFueXdoZXJlIGluIHRoZSBhcHAgaXMgbGVmdCBsb29raW5nIGxpa2UgYSBoYW5nLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkEgbGlzdGVkIGNhbGwgdGhhdCBmYWlscyBpcyBubyBsb25nZXIgc2hvd24gYXMgaW4gcHJvZ3Jlc3MiXSwicGl0ZmFsbHMiOlsiTW92aW5nIGEgY2FsbCB0byB0aGUgc2hhcmVkIGRpYWxvZyBtdXN0IG5vdCBjaGFuZ2Ugd2hldGhlciB0aGUgd29yayBpdHNlbGYgc3VjY2VlZHMgb3IgZmFpbHMiXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSNCIsInRleHQiOiJUaGUgY29kZSBjaGVjayB0aGF0IHJ1bnMgYWZ0ZXIgYSBmaWxlIGlzIHNhdmVkIHNob3dzIGluIHRoZSB0YXNrIHN0cmlwIG9ubHkgYW5kIG5ldmVyIG9wZW5zIHRoZSBnbG9iYWwgcHJvZ3Jlc3MgZGlhbG9nLiIsImFjY2VwdGFuY2UiOlsiQSBsb25nIGFmdGVyLXNhdmUgY29kZSBjaGVjayBhcHBlYXJzIGluIHRoZSB0YXNrIHN0cmlwIHdoaWxlIGl0IGlzIGluIHByb2dyZXNzIiwiU2F2aW5nIGEgZmlsZSBuZXZlciBjYXVzZXMgdGhlIGdsb2JhbCBwcm9ncmVzcyBkaWFsb2cgdG8gb3BlbiBmb3IgdGhlIGNvZGUgY2hlY2siXSwicmF0aW9uYWxlIjoiVGhpcyBjaGVjayBzdGFydHMgd2l0aG91dCB0aGUgdXNlciBhc2tpbmcgZm9yIGl0LCBhbmQgdGhlIGRldmVsb3BlciBjaG9zZSB0byBrZWVwIGl0IHRvIHRoZSB0YXNrIHN0cmlwLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkFuIGFmdGVyLXNhdmUgY29kZSBjaGVjayB0aGF0IHJ1bnMgZm9yIGEgbG9uZyB0aW1lIHN0aWxsIGRvZXMgbm90IG9wZW4gdGhlIGRpYWxvZyIsIldoZW4gdGhlIGNoZWNrIGVuZHMsIHdoZXRoZXIgaXQgc3VjY2VlZHMgb3IgZmFpbHMsIHRoZSB0YXNrIHN0cmlwIG5vIGxvbmdlciBzaG93cyBpdCBhcyBzdGlsbCBpbiBwcm9ncmVzcyJdLCJwaXRmYWxscyI6W10sInJ1bGVzIjpbXSwiZmFjdHMiOltdfSx7ImlkIjoiUjUiLCJ0ZXh0IjoiVGhlIFN0b3AgYnV0dG9uIGluIHRoZSB0YXNrIHN0cmlwIGF0IHRoZSBib3R0b20gb2YgdGhlIGFwcCBhbmQgdGhlIHJvdW5kIGZsb2F0aW5nIGJhY2tncm91bmQtdGVybWluYWxzIGJ1dHRvbiBhcmUgbm90IHN0YWNrZWQgb24gdG9wIG9mIGVhY2ggb3RoZXIuIiwiYWNjZXB0YW5jZSI6WyJXaGlsZSBhIHF1YWxpdHkgY2hlY2sgaXMgcnVubmluZyBhbmQgdGhlIHJvdW5kIGJ1dHRvbiBpcyBzaG93aW5nLCBTdG9wIGFuZCB0aGUgcm91bmQgYnV0dG9uIGFyZSBib3RoIGZ1bGx5IHZpc2libGUgYW5kIGRvIG5vdCBvdmVybGFwIiwiUHJlc3NpbmcgU3RvcCBzdG9wcyB0aGUgcXVhbGl0eSBjaGVjaywgYW5kIHByZXNzaW5nIHRoZSByb3VuZCBidXR0b24gZG9lcyB3aGF0IGl0IGRpZCBiZWZvcmUiXSwicmF0aW9uYWxlIjoiVGhlIGRldmVsb3BlciBzYXcgdGhlIHR3byBzdGFja2VkIG9uIGVhY2ggb3RoZXIgd2hpbGUgcnVubmluZyBhIHF1YWxpdHkgY2hlY2sgYW5kIGNhbGxlZCBpdCBiYWQgZGVzaWduLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIlN0b3AgYW5kIHRoZSByb3VuZCBidXR0b24gc3RheSBhcGFydCB3aGVuIHRoZSBhcHAgd2luZG93IGlzIG5hcnJvdyJdLCJwaXRmYWxscyI6WyJTZXBhcmF0aW5nIHRoZSB0d28gbXVzdCBub3QgaGlkZSBlaXRoZXIgYnV0dG9uIHdoaWxlIGl0IGlzIG5lZWRlZCJdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI2IiwidGV4dCI6IlRoZSBxdWFsaXR5IGNoZWNrIGhhcyBhIGdsb2JhbCBydWxlIHRoYXQgY29kZSBpcyBEUlkgKERvblx1MDAyN3QgUmVwZWF0IFlvdXJzZWxmKSB1bmxlc3MgdGhlcmUgaXMgYSBnb29kIHJlYXNvbiBmb3IgZHVwbGljYXRpb24sIGFuZCB0aGF0IHJlYXNvbiBpcyBzdGF0ZWQuIFRoaXMgaXMgcGFydCBvZiB0aGlzIGJ1aWxkLiIsImFjY2VwdGFuY2UiOlsiRHVwbGljYXRlZCBjb2RlIHdpdGggbm8gc3RhdGVkIHJlYXNvbiwgd2hlcmUgdGhlIGNoZWNrIHNlZXMgYm90aCBjb3BpZXMsIGlzIHJlcG9ydGVkIGFzIGEgZmluZGluZyIsIkR1cGxpY2F0ZWQgY29kZSB3aXRoIGEgc3RhdGVkIGdvb2QgcmVhc29uIGlzIG5vdCByZXBvcnRlZCJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHdhbnRzIGR1cGxpY2F0aW9uIHRvIGhhcHBlbiBvbmx5IHdoZW4gdGhlcmUgaXMgYSBnb29kIHJlYXNvbiB0aGF0IG90aGVycyBjYW4gc2VlLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkR1cGxpY2F0aW9uIHdpdGggYSBzdGF0ZWQgcmVhc29uIHRoYXQgaXMgbm90IGEgZ29vZCBvbmUgaXMgc3RpbGwgcmVwb3J0ZWQiXSwicGl0ZmFsbHMiOltdLCJydWxlcyI6W10sImZhY3RzIjpbXX0seyJpZCI6IlI3IiwidGV4dCI6IkZvciBlYWNoIHN0YWNrLCBIYWtpcmkgaXMgYXNrZWQgZm9yIHRoZSBtb3N0IGNvbW1vbiBzZWN1cml0eSBleHBsb2l0cyBhbmQgZGV2ZWxvcGVyIG1pc3Rha2VzLCBib3RoIHRob3NlIHBhcnRpY3VsYXIgdG8gdGhlIGxhbmd1YWdlIGFuZCB0aG9zZSBjb21tb24gdG8gcHJvZ3JhbW1pbmcgYXMgYSB3aG9sZSwgYW5kIHJ1bGVzIGFyZSBhZGRlZCBzbyB0aGF0IHRoZXNlIGFyZSBjaGVja2VkLiBUaGlzIGlzIHBhcnQgb2YgdGhpcyBidWlsZC4iLCJhY2NlcHRhbmNlIjpbIkZvciBhIHdvcmtzcGFjZSB3aXRoIGEgZ2l2ZW4gc3RhY2ssIHRoZSBydWxlcyBpbmNsdWRlIGNoZWNrcyBmb3IgdGhhdCBzdGFja1x1MDAyN3MgY29tbW9uIHNlY3VyaXR5IGV4cGxvaXRzIGFuZCBkZXZlbG9wZXIgbWlzdGFrZXMiLCJUaGUgYWRkZWQgcnVsZXMgY292ZXIgYm90aCBsYW5ndWFnZS1zcGVjaWZpYyBwcm9ibGVtcyBhbmQgZ2VuZXJhbCBwcm9ncmFtbWluZyBwcm9ibGVtcyIsIkEgcXVhbGl0eSBjaGVjayByZXBvcnRzIGNvZGUgdGhhdCBicmVha3Mgb25lIG9mIHRoZSBhZGRlZCBydWxlcyJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHdhbnRzIHRoZSB3ZWxsLWtub3duIHNlY3VyaXR5IGhvbGVzIGFuZCBtaXN0YWtlcyBvZiBlYWNoIHN0YWNrIHRvIGJlIGNoZWNrZWQgZm9yLiIsImRlcml2ZWRGcm9tIjoiIiwiZWRnZUNhc2VzIjpbIkEgd29ya3NwYWNlIHdpdGggbW9yZSB0aGFuIG9uZSBzdGFjayBnZXRzIGNoZWNrcyBmb3IgZWFjaCBvZiBpdHMgc3RhY2tzIl0sInBpdGZhbGxzIjpbXSwicnVsZXMiOltdLCJmYWN0cyI6W119LHsiaWQiOiJSOCIsInRleHQiOiJUaGUgcXVhbGl0eSBjaGVjayBoYXMgYSBnbG9iYWwgcnVsZSB0aGF0IGFzc3VtZXMgdGhlIGNvZGUgd2lsbCBydW4gb24gYW4gRUMzIHNlcnZlciB3aXRoIDIgR0Igb2YgUkFNLiBBbGwgY29kZSBzZWN0aW9ucyBpdCBjaGVja3MsIGVzcGVjaWFsbHkgSS9PLCBuZXR3b3JrIGNhbGxzLCBhc3luYyBhY3Rpb25zIGFuZCBsb29wcywgYXJlIHNjb3JlZCBhcyBoaWdoLCBtZWRpdW0gb3IgbG93LCBhbmQgYXJlIGZsYWdnZWQgaWYgdGhleSB3b3VsZCBiZSB1bmR1bHkgc2xvdyBvbiB0aGF0IHNlcnZlciBvciB3b3VsZCBjYXVzZSByZXNvdXJjZSBleGhhdXN0aW9uIGlmIHRoZXkgaGFkIHRvIGhhbmRsZSAxLDAwMCwwMDAgaXRlcmF0aW9ucy4gVGhpcyBpcyBwYXJ0IG9mIHRoaXMgYnVpbGQuIiwiYWNjZXB0YW5jZSI6WyJBIGZpbmRpbmcgZnJvbSB0aGlzIHJ1bGUgaXMgbWFya2VkIGhpZ2gsIG1lZGl1bSBvciBsb3csIGFzIG90aGVyIGZpbmRpbmdzIGFyZSIsIkNvZGUgdGhhdCB3b3VsZCBiZSB1bmR1bHkgc2xvdyBvbiBhIHNlcnZlciB3aXRoIDIgR0Igb2YgUkFNIGlzIGZsYWdnZWQiLCJDb2RlIHRoYXQgd291bGQgZXhoYXVzdCByZXNvdXJjZXMgYXQgMSwwMDAsMDAwIGl0ZXJhdGlvbnMgaXMgZmxhZ2dlZCJdLCJyYXRpb25hbGUiOiJUaGUgZGV2ZWxvcGVyIHdhbnRzIGNvZGUganVkZ2VkIGFnYWluc3QgYSBzbWFsbCBzZXJ2ZXIsIHNvIHRoYXQgc2xvd25lc3MgYW5kIHJlc291cmNlIGV4aGF1c3Rpb24gYXJlIGNhdWdodC4iLCJkZXJpdmVkRnJvbSI6IiIsImVkZ2VDYXNlcyI6WyJDb2RlIHRoYXQgYmVoYXZlcyB3ZWxsIG9uIHNtYWxsIGlucHV0cyBidXQgd291bGQgZXhoYXVzdCByZXNvdXJjZXMgYXQgMSwwMDAsMDAwIGl0ZXJhdGlvbnMgaXMgc3RpbGwgZmxhZ2dlZCJdLCJwaXRmYWxscyI6W10sInJ1bGVzIjpbXSwiZmFjdHMiOlt7InN1YmplY3QiOiJ0YXJnZXQgc2VydmVyIiwiYXR0cmlidXRlIjoiUkFNIiwib3AiOiJlcXVhbHMiLCJ2YWx1ZSI6IjIiLCJ1bml0IjoiR0IiLCJzY29wZSI6IiJ9LHsic3ViamVjdCI6ImNoZWNrZWQgY29kZSBzZWN0aW9uIiwiYXR0cmlidXRlIjoiaXRlcmF0aW9ucyBpdCBtdXN0IGhhbmRsZSIsIm9wIjoiYXQtbGVhc3QiLCJ2YWx1ZSI6IjEwMDAwMDAiLCJ1bml0IjoiaXRlcmF0aW9ucyIsInNjb3BlIjoiIn1dfV0sInF1ZXN0aW9ucyI6W10sImNvdmVyYWdlIjpbeyJ0b3BpYyI6InVzZXJzIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiIifSx7InRvcGljIjoiZGF0YSIsInN0YXR1cyI6ImFuc3dlcmVkIiwibm90ZSI6IlRoZSBkZXZlbG9wZXIgY2hvc2UgaGlnaCwgbWVkaXVtIGFuZCBsb3cgZm9yIHNjb3JpbmcgdW5kZXIgdGhlIDIgR0Igc2VydmVyIHJ1bGUgKFI4KSwgbm90IGEgbnVtZXJpYyBzY29yZS4ifSx7InRvcGljIjoicGVybWlzc2lvbnMiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IiJ9LHsidG9waWMiOiJ2YWxpZGF0aW9uIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiIifSx7InRvcGljIjoic3RhdGVzIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJBZ3JlZWQ6IGEgZ2xvYmFsIHByb2dyZXNzIGRpYWxvZyB0aGF0IGZsb2F0cywgZG9lcyBub3QgbG9jayB0aGUgYXBwIGFuZCBjYW4gYmUgaGlkZGVuOyBldmVyeSBsb25nIGNhbGwgdXNlcyBpdCBpbiB0aGUgZmlyc3QgYnVpbGQsIGV4Y2VwdCB0aGUgYWZ0ZXItc2F2ZSBjb2RlIGNoZWNrLCB3aGljaCBzaG93cyBpbiB0aGUgdGFzayBzdHJpcCBvbmx5LiBUaGUgU3RvcCBidXR0b24gaW4gdGhlIHRhc2sgc3RyaXAgbXVzdCBub3QgYmUgc3RhY2tlZCB3aXRoIHRoZSByb3VuZCBmbG9hdGluZyBidXR0b24uIERlZmF1bHRzIGZvciB3aGVuIHRoZSBkaWFsb2cgYXBwZWFycywgd2hhdCBlYWNoIHRhc2sgc2hvd3MsIFN0b3AgYW5kIHNpbGVudCByZWZyZXNoZXMgYXJlIGluIHRoZSBhc3N1bXB0aW9ucy4gV2hhdCBpcyBzaG93biBvbiBmYWlsdXJlIGlzIG5vdCB5ZXQgYWdyZWVkLiJ9LHsidG9waWMiOiJkdXBsaWNhdGVzIiwic3RhdHVzIjoiYXNzdW1lZCIsIm5vdGUiOiJPbmUgZGlhbG9nIHNob3dzIGFsbCB0aGUgbG9uZyB0YXNrcyBydW5uaW5nIGF0IG9uY2UsIGVhY2ggYXMgaXRzIG93biBlbnRyeS4ifSx7InRvcGljIjoidm9sdW1lIiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJUaGUgMSwwMDAsMDAwIGl0ZXJhdGlvbnMgaW4gUjggYXBwbGllcyB0byB0aGUgY29kZSBiZWluZyBjaGVja2VkLiJ9LHsidG9waWMiOiJkZWxldGlvbiIsInN0YXR1cyI6Im9wZW4iLCJub3RlIjoiIn0seyJ0b3BpYyI6InByaXZhY3kiLCJzdGF0dXMiOiJvcGVuIiwibm90ZSI6IiJ9LHsidG9waWMiOiJxdWFsaXR5Iiwic3RhdHVzIjoib3BlbiIsIm5vdGUiOiJUaGUgZGV2ZWxvcGVyIHN0YXRlZCB3aGF0IHRoZSBxdWFsaXR5IGNoZWNrIHNob3VsZCBsb29rIGZvcjogZHVwbGljYXRpb24sIHNlY3VyaXR5IGV4cGxvaXRzIGFuZCBjb21tb24gbWlzdGFrZXMsIGFuZCBzcGVlZCBhbmQgcmVzb3VyY2UgdXNlIG9uIGEgMiBHQiBzZXJ2ZXIgKFI2IHRvIFI4KSwgYW5kIGFkZGVkIGFsbCB0aHJlZSB0byB0aGlzIGJ1aWxkLiJ9XSwiYXNzdW1wdGlvbnMiOlsiTm90aGluZyBzaG93cyBmb3IgYSBjYWxsIHVubGVzcyBpdCB0YWtlcyBtb3JlIHRoYW4gYWJvdXQgb25lIHNlY29uZCwgc28gY2FsbHMgdGhhdCBhcmUgdXN1YWxseSBxdWljayBjYW4gYmUgaW5jbHVkZWQuIiwiVGhlIGRpYWxvZyBvcGVucyBmb3IgdGFza3MgdGhlIHVzZXIgc3RhcnRlZCwgYW5kIGlzIGZlZCBieSB0aGUgYXBwXHUwMDI3cyBleGlzdGluZyBsaXN0IG9mIGxvbmcgdGFza3MuIiwiT25lIGRpYWxvZyBzaG93cyBhbGwgdGhlIGxvbmcgdGFza3MgcnVubmluZyBhdCBvbmNlLCBlYWNoIGFzIGl0cyBvd24gZW50cnkuIiwiRWFjaCB0YXNrIHNob3dzIHdoYXQgaXMgcnVubmluZywgd2hlcmUgYW5kIGZvciBob3cgbG9uZywgd2l0aCBzb21ldGhpbmcgYWx3YXlzIG1vdmluZy4iLCJIaWRpbmcgdGhlIGRpYWxvZyBsZWF2ZXMgaXRzIHRhc2tzIGluIHRoZSB0YXNrIHN0cmlwLCB3aGljaCBoYXMgdGhlIHNhbWUgbW92aW5nIHNpZ24gYW5kIGVsYXBzZWQgdGltZS4iLCJXaGlsZSB0aGUgc3RhcnRpbmcgcnVsZXMgYXJlIGJlaW5nIHdyaXR0ZW4sIFJ1biBjaGVjayBzdGlsbCB3YWl0cyBmb3IgdGhlbSwgYW5kIHRoZSBkaWFsb2cgc2F5cyBzby4iLCJTdG9wIGlzIG9mZmVyZWQgb25seSB3aGVyZSB0aGUgd29yayBjYW4gcmVhbGx5IGJlIHN0b3BwZWQuIiwiU2lsZW50IGJhY2tncm91bmQgcmVmcmVzaGVzLCBzdWNoIGFzIHRoZSBob3VybHkgdXBkYXRlIGNoZWNrIGFuZCBHaXQgc3RhdHVzLCBkbyBub3Qgc2hvdyBpbiB0aGUgZGlhbG9nLiIsIlRoZSBvdmVybGFwIGZpeCBvZiBSNSBpcyBwYXJ0IG9mIHRoaXMgYnVpbGQgcmF0aGVyIHRoYW4gYSBzZXBhcmF0ZSBmaXguIiwiV2hlbiB0aGUgcm91bmQgYnV0dG9uIGlzIHNob3dpbmcsIHRoZSB0YXNrIHN0cmlwIGtlZXBzIGl0cyByaWdodC1oYW5kIHNpZGUgY2xlYXIgc28gdGhhdCBTdG9wIHNpdHMgYmVzaWRlIHRoZSBidXR0b24sIGFuZCB0aGlzIGFwcGxpZXMgdG8gZXZlcnkgdGFzaywgbm90IG9ubHkgcXVhbGl0eSBjaGVja3MuIiwiVGhlIGdsb2JhbCBwcm9ncmVzcyBkaWFsb2cgZG9lcyBub3QgY292ZXIgdGhlIHJvdW5kIGJ1dHRvbiBhbmQgaXMgbm90IGNvdmVyZWQgYnkgaXQuIiwiVGhlIHJlYXNvbiBmb3IgZHVwbGljYXRlZCBjb2RlIChSNikgaXMgc3RhdGVkIGluIGEgY29kZSBjb21tZW50LiIsIlx1MDAyN0VDMyBzZXJ2ZXJcdTAwMjcgaW4gUjggbWVhbnMgYW4gQW1hem9uIEVDMiBzZXJ2ZXIuIiwiVW5kZXIgdGhlIDIgR0Igc2VydmVyIHJ1bGUgKFI4KSwgaGlnaCBtZWFucyB0aGUgY29kZSBjb3VsZCBydW4gb3V0IG9mIG1lbW9yeSBvciBjb25uZWN0aW9ucywgb3IgY3Jhc2ggb3IgZnJlZXplIHRoZSBzZXJ2ZXIsIGF0IDEsMDAwLDAwMCBpdGVyYXRpb25zOyBtZWRpdW0gbWVhbnMgaXQgd291bGQgZmluaXNoIGJ1dCBiZSB1bmR1bHkgc2xvdzsgbG93IG1lYW5zIGl0IGlzIHdhc3RlZnVsIGJ1dCB1bmxpa2VseSB0byBjYXVzZSB0cm91YmxlIG9uIHRoYXQgc2VydmVyLiIsIlRoZSBEUlkgcnVsZSAoUjYpIGFuZCB0aGUgMiBHQiBzZXJ2ZXIgcnVsZSAoUjgpIGFyZSBidWlsdC1pbiBnbG9iYWwgcnVsZXMsIG9uIGluIGV2ZXJ5IHdvcmtzcGFjZSwgYW5kIGNhbiBiZSBzd2l0Y2hlZCBvZmYgbGlrZSB0aGUgb3RoZXIgYnVpbHQtaW4gcnVsZXMuIiwiVGhlIHNlY3VyaXR5IGFuZCBjb21tb24gbWlzdGFrZSBydWxlcyAoUjcpIGFyZSB3cml0dGVuIG9uY2UgZm9yIGVhY2ggd29ya3NwYWNlIGZyb20gaXRzIHN0YWNrLCBpbmNsdWRpbmcgd29ya3NwYWNlcyB0aGF0IGFscmVhZHkgaGF2ZSBydWxlcy4iLCJXcml0aW5nIHRoZSBSNyBydWxlcyBkb2VzIG5vdCBvdmVyd3JpdGUgdGhlIHVzZXJcdTAwMjdzIG93biBydWxlcywgYW5kIHRoZSB1c2VyIGNhbiBlZGl0IHRoZSBuZXcgb25lcy4iLCJUaGUgd2FpdCB3aGlsZSB0aGUgUjcgcnVsZXMgYXJlIHdyaXR0ZW4gc2hvd3MgaW4gdGhlIGdsb2JhbCBwcm9ncmVzcyBkaWFsb2cuIl0sInJvbGVzIjpbXSwib3V0T2ZTY29wZSI6W10sIm5vbkZ1bmN0aW9uYWwiOltdLCJyaXNrcyI6WyJJdCBpcyBub3Qga25vd24gd2h5IHdyaXRpbmcgdGhlIHN0YXJ0aW5nIHJ1bGVzIHRha2VzIGFzIGxvbmcgYXMgaXQgZG9lcy4gQSBwcm9ncmVzcyBkaWFsb2cgc2hvd3MgdGhhdCB0aGUgYXBwIGlzIHdvcmtpbmcgYnV0IGRvZXMgbm90IHNob3J0ZW4gdGhlIHdhaXQuIiwiU2V2ZXJhbCBwYXJ0cyBvZiB0aGUgYXBwIHRyYWNrIHRoZWlyIG93biBidXN5IHN0YXRlIGluc3RlYWQgb2YgdXNpbmcgdGhlIGV4aXN0aW5nIGxpc3Qgb2YgbG9uZyB0YXNrcywgYW5kIGFsbCBvZiB0aGVtIGFyZSBub3cgaW4gdGhlIGZpcnN0IGJ1aWxkLCBzbyB0aGUgY2hhbmdlIHRvdWNoZXMgbWFueSBwbGFjZXMuIiwiVGhlIHRhc2sgc3RyaXAgY3VycmVudGx5IHNob3dzIG5vIG1vdmVtZW50IG9yIGVsYXBzZWQgdGltZSBmb3IgYSB0YXNrIHdpdGhvdXQgbW9yZSB0aGFuIG9uZSBiYXRjaCwgc28gdGhlIGFmdGVyLXNhdmUgY29kZSBjaGVjaywgb3IgYSB0YXNrIGhpZGRlbiBmcm9tIHRoZSBkaWFsb2csIGNvdWxkIHN0aWxsIGxvb2sgc3R1Y2suIiwiQSBjaGVjayBvZiBjaGFuZ2VzIHNlbmRzIG9ubHkgdGhlIGNoYW5nZWQgY29kZSwgaW4gYmF0Y2hlcywgc28gaXQgY2FuIG1pc3MgYSBuZXcgY29weSBvZiBjb2RlIHRoYXQgc2l0cyB1bmNoYW5nZWQgZWxzZXdoZXJlIChSNikuIiwiVGhlIGFwcCBjdXJyZW50bHkgYXNrcyBIYWtpcmkgZm9yIHN0YXJ0aW5nIHJ1bGVzIG9ubHkgb25jZSwgZm9yIGF0IG1vc3QgMTAgZ2VuZXJhbCBxdWFsaXR5IHJ1bGVzLCBzbyBnZXR0aW5nIHRoZSBuZXcgcnVsZXMgdG8gd29ya3NwYWNlcyB0aGF0IGFscmVhZHkgaGF2ZSBydWxlcyBpcyBuZXcgd29yayAoUjcpLiIsIldyaXRpbmcgdGhlIG5ldyBydWxlcyBhZGRzIG9uZSB3YWl0IHRoZSBuZXh0IHRpbWUgdGhlIFF1YWxpdHkgdGFiIGlzIG9wZW5lZCBpbiBlYWNoIHdvcmtzcGFjZSAoUjcpLiIsIlRoZSBhcHAgc2VuZHMgSGFraXJpIG9ubHkgZmlsZSBuYW1lcyBhbmQgcHJvamVjdCBtYW5pZmVzdHMsIHNvIHRoZSBsaXN0IG9mIGNvbW1vbiBleHBsb2l0cyBhbmQgbWlzdGFrZXMgaXMgZXhwZWN0ZWQgdG8gY29tZSBmcm9tIHdoYXQgdGhlIEFJIGFscmVhZHkga25vd3MsIG5vdCBmcm9tIGEgbGl2ZSBzZWFyY2ggKFI3KS4iLCJTcGVlZCBhbmQgcmVzb3VyY2UgZmluZGluZ3MgKFI4KSBhcmUgdGhlIEFJXHUwMDI3cyBqdWRnZW1lbnQgZnJvbSByZWFkaW5nIHRoZSBjb2RlLCBub3QgYSBtZWFzdXJlbWVudC4iXSwidGVuc2lvbnMiOltdLCJnbG9zc2FyeSI6WyJRdWFsaXR5IGNoZWNrOiB0aGUgY2hlY2sgc3RhcnRlZCB3aXRoIHRoZSBSdW4gY2hlY2sgYnV0dG9uIG9uIHRoZSBRdWFsaXR5IHRhYi4iLCJTdGFydGluZyBydWxlczogdGhlIHdvcmtzcGFjZVx1MDAyN3MgaW5pdGlhbCBydWxlcywgd2hpY2ggdGhlIGFwcCB3cml0ZXMgd2hlbiB0aGUgUXVhbGl0eSB0YWIgaXMgZmlyc3Qgb3BlbmVkLiIsIkdsb2JhbCBwcm9ncmVzcyBkaWFsb2c6IHRoZSBzaW5nbGUgZGlhbG9nLCBzaGFyZWQgYnkgdGhlIHdob2xlIGFwcCwgdGhhdCBzaG93cyB0aGF0IGxvbmctcnVubmluZyB3b3JrIGlzIHN0aWxsIGluIHByb2dyZXNzLiIsIlRhc2sgc3RyaXA6IHRoZSBhcHBcdTAwMjdzIGV4aXN0aW5nIHN0cmlwIGF0IHRoZSBib3R0b20gdGhhdCBzaG93cyB0aGUgbG9uZyB0YXNrcyB0aGF0IGFyZSBydW5uaW5nLiIsIlJvdW5kIGZsb2F0aW5nIGJ1dHRvbjogdGhlIGJhY2tncm91bmQtdGVybWluYWxzIGJ1dHRvbiB0aGF0IGZsb2F0cyBpbiB0aGUgYm90dG9tLXJpZ2h0IGNvcm5lciBvZiB0aGUgYXBwLiIsIkdsb2JhbCBydWxlOiBhIHF1YWxpdHkgcnVsZSB0aGF0IHRoZSBjaGVjayBhcHBsaWVzIGluIGV2ZXJ5IHdvcmtzcGFjZS4iLCJTdGFjazogdGhlIGxhbmd1YWdlcyBhbmQgZnJhbWV3b3JrcyBhIHdvcmtzcGFjZSBpcyBidWlsdCB3aXRoLiIsIkRSWTogRG9uXHUwMDI3dCBSZXBlYXQgWW91cnNlbGYsIG1lYW5pbmcgdGhlIHNhbWUgY29kZSBpcyBub3Qgd3JpdHRlbiBtb3JlIHRoYW4gb25jZS4iXX0=--\u003E",
+  "packId": "tauri-desktop-app",
+  "status": "running",
+  "currentStage": "build",
+  "stages": {
+    "define": "done",
+    "design": "done",
+    "build": "running",
+    "challenge": "pending",
+    "prove": "pending"
+  },
+  "defineRound": 2,
+  "designRound": 2,
+  "buildRound": 1,
+  "sliceHash": "45B37DC47E9DEF06",
+  "slicesDone": 0,
+  "sliceReports": [],
+  "activeSliceRequirements": [
+    "R2",
+    "R3",
+    "R4"
+  ],
+  "revisionsUsed": 0,
+  "requirementKickbacks": 0,
+  "planReviewRounds": 0,
+  "planConflictHashes": [],
+  "sizeApproved": false,
+  "lastPlanConflicts": [],
+  "planRounds": [
+    {
+      "number": 1,
+      "at": "2027-01-01T06:09:19.0444733+00:00",
+      "outcome": "consistent",
+      "conflicts": [],
+      "resolution": ""
+    }
+  ],
+  "planCheck": "consistent",
+  "planWaivedRules": [],
+  "setAsideRequirements": [],
+  "reusedChecks": {},
+  "tensionPair": [],
+  "tensionDiagnoses": {},
+  "specialists": [],
+  "specialistsDone": [],
+  "specialistCallbacks": 0,
+  "specialistHashes": {},
+  "ran": [
+    "define",
+    "design",
+    "build"
+  ],
+  "kickbackNote": "This is slice 1 of 2 of the build (slice 1 of 2): the design is built in steps so that a problem costs one step, not all of it. Build ONLY these parts of the design now; the other parts are built in other steps, and the parts of earlier steps are already in the project (use them, do not rebuild them):\r\n- TaskRegistry (start and end times, tucked, expired, tuck/untuck) (src/shared/tasks/taskRegistry.ts) for R2, R3, R4\r\n- Elapsed time (formatElapsed, useNow) (src/shared/tasks/elapsed.ts) for R3\r\n- Task wording shared by strip and dialog (src/features/tasks/taskText.ts) for R3, R4\r\n- TaskDialog (src/features/tasks/TaskDialog.tsx) for R1, R2, R3, R4\r\n- TaskDialog styles (floating, docked, moving bar) (src/features/tasks/TaskDialog.module.css) for R2, R3\r\n- TaskStrip (Show progress, hides expired) (src/features/tasks/TaskStrip.tsx) for R1, R4\r\n- App mounting of the dialog (src/App.tsx) for R2\r\n- QualityTab rule writing task (src/features/quality/QualityTab.tsx) for R1\r\n\r\nReport the tests that prove R2, R3, R4, which this step finishes (and any others you wrote). Run the build and the tests of what exists before you report.",
+  "accepted": {
+    "define/analyst": "artifacts/01-define/analyst-r901.json",
+    "design/architect": "artifacts/02-design/architect-r2.json",
+    "design/planchecker": "artifacts/02-design/planchecker-r2.json"
+  },
+  "extraRounds": 0,
+  "queueIds": [],
+  "itemShift": 0,
+  "passStamps": {},
+  "scopeRestored": [],
+  "configStamp": "639343769596636039",
+  "scopePush": false,
+  "acceptCut": false,
+  "hostStamps": {},
+  "verifying": [],
+  "settled": 0,
+  "confirmedSettles": 0,
+  "falseSettles": 0,
+  "preflightCalls": 0,
+  "groupRiders": [],
+  "groupHits": 0,
+  "groupMisses": 0,
+  "fullChecksRequired": [],
+  "scopedChecks": [],
+  "scopedFiles": 0,
+  "provedChecks": [],
+  "buildRanSincePass": true,
+  "fixFiles": {},
+  "acceptedByYou": [],
+  "appAcceptsLoaded": true,
+  "claimedBuilt": [],
+  "confirmedBuilt": 0,
+  "builtWrong": 0,
+  "canaryPasses": 0,
+  "parked": [],
+  "reviewPasses": 0,
+  "costUsd": 1.5772240000000002,
+  "budgetUsd": 10,
+  "agentCalls": 3,
+  "modelCalls": {
+    "claude-sonnet-5-6": 3
+  },
+  "startedAt": "2027-01-01T06:02:42.2556675+00:00",
+  "updatedAt": "2027-01-01T06:13:14.8915173+00:00",
+  "findings": [],
+  "lastChecks": [],
+  "baseline": [
+    {
+      "id": "no-secrets",
+      "name": "No secrets in code",
+      "passed": true,
+      "seconds": 0.7344612,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "SEC-001"
+      ]
+    },
+    {
+      "id": "no-debug-leftovers",
+      "name": "No debugging leftovers",
+      "passed": true,
+      "seconds": 0.167439,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "QUAL-001"
+      ]
+    },
+    {
+      "id": "tauri-no-invoke-in-features",
+      "name": "Screens ask the core through src/api only",
+      "passed": true,
+      "seconds": 0.1376829,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-002"
+      ]
+    },
+    {
+      "id": "tauri-no-panics",
+      "name": "The Rust core does not panic",
+      "passed": true,
+      "seconds": 0.1117032,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-006"
+      ]
+    },
+    {
+      "id": "tauri-csp-set",
+      "name": "The window has a content security policy",
+      "passed": true,
+      "seconds": 0.0969162,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-004"
+      ]
+    },
+    {
+      "id": "tauri-least-privilege",
+      "name": "Permissions are small and specific",
+      "passed": true,
+      "seconds": 0.0993428,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-005"
+      ]
+    },
+    {
+      "id": "tauri-no-signing-key",
+      "name": "No signing keys in the project",
+      "passed": true,
+      "seconds": 0.3057874,
+      "notRun": false,
+      "flaky": false,
+      "partial": false,
+      "tier": "fast",
+      "output": "No forbidden pattern found.",
+      "rules": [
+        "TAU-009"
+      ]
+    }
+  ],
+  "checkPassedOn": {},
+  "checkFailedOn": {},
+  "generatedByChecks": [],
+  "ignoredPaths": [],
+  "acceptedGaps": [],
+  "convertedFindings": [],
+  "scopeExtensions": [],
+  "rulings": [
+    {
+      "key": "R7|the workspace rename did not reach user facing text labels validation messages and docs still call the registered concept app or project so r7 acceptance 1 work",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "The Workspace rename did not reach user-facing text: labels, validation messages and docs still call the registered concept App or Project, so R7 acceptance 1 (Workspace, not App/Project, in user-facing labels and messages) is not met. Accepted for this app: name too long, causes crash"
+    },
+    {
+      "key": "TAU-011|automated check core tests failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Core: tests\u0027 failed. Accepted for this app: this is a wasted check"
+    },
+    {
+      "key": "TAU-011|automated check window tests with coverage failed",
+      "findingId": "(this app)",
+      "codeHash": "*",
+      "reason": "Automated check \u0027Window: tests, with coverage\u0027 failed. Accepted for this app: b;sh"
+    }
+  ],
+  "shortcuts": 0,
+  "routeHistory": [],
+  "amendments": [],
+  "scopeSeen": {},
+  "scopeRequestsMade": 0,
+  "skippedFolders": [],
+  "skippedFiles": [],
+  "skippedWhy": [],
+  "blockerRepeats": 0,
+  "pendingAdditionIds": [],
+  "acceptedAdditions": [],
+  "designSeeded": false,
+  "preflightAnswered": false,
+  "analystQuestions": 0,
+  "analysisClosed": false,
+  "youDecided": 0,
+  "requirementsApproved": true,
+  "seriesProposed": true,
+  "seriesDeclined": false,
+  "proposedSeriesId": "ba143d3e",
+  "seriesId": "ba143d3e",
+  "revisionNumber": 1,
+  "title": "While a workspace\u0027s starting rules are being written, this is shown as a task\u2026 (and 3 more)",
+  "subtitle": "Revision 1 of 3 \u00B7 part of: Floating progress dialog on the existing task list (and 8 more)",
+  "seriesBoundaryAnswered": false,
+  "signOffRounds": 1,
+  "changedFiles": []
+}

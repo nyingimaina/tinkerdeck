@@ -1,0 +1,153 @@
+{
+  "summary": "This is revision 1 of 3 of a larger feature (R1 to R4). Lite Commander (Tinkerdeck) gets one app-wide floating progress dialog, fed by the existing list of long tasks, so that its single user can always tell that a long wait is still working and has not hung. The bottom task strip gains the same moving sign and elapsed time, and its Stop button is no longer covered by the round background-terminals button. In the same build the quality check gains a DRY rule, a rule judging code against a 2 GB server, and per-workspace rules for the common security exploits and developer mistakes of that workspace\u0027s stack.",
+  "requirements": [
+    {
+      "id": "R1",
+      "text": "While a workspace\u0027s starting rules are being written, this is shown as a task (window) that the progress dialog and task strip list, with a statement that Run check becomes available when it finishes.",
+      "acceptance": [
+        "Open the Quality tab of a workspace that has no rules yet: after about 1 second the progress dialog lists the rule writing with the workspace name, a moving sign and elapsed time, and says that Run check becomes available afterwards",
+        "When the writing finishes, with no check running and a commit picked if \u0027Changed since a commit I pick\u0027 is selected, Run check is enabled and pressing it starts a quality check",
+        "If the writing fails, the dialog and the Quality tab say why, say that the check still runs on the global rules, and Run check is enabled"
+      ],
+      "rationale": "The developer thought the app was broken: Run check was greyed out behind a static line while the app was only waiting for Hakiri.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Run check stays disabled for as long as the rules are being written, so pressing it can never fail with \u0027A check is already running\u0027 because of this workspace\u0027s own rule writing",
+        "Opening the Quality tab of a second workspace while the first is still writing rules does not look like a crash: it says in plain words that another check or rule writing is running and that its rules will be written on a later open",
+        "Closing the workspace\u0027s Quality tab during the writing cancels it, as today, and no task is left shown as running",
+        "An attempt that fails or is cancelled is not marked done and runs again the next time the Quality tab is opened"
+      ],
+      "pitfalls": [
+        "Listing the writing as a task must not change what is saved or when Run check is allowed"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-004",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "Run check",
+          "attribute": "enabled while starting rules are being written",
+          "op": "equals",
+          "value": "no",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R2",
+      "text": "The app (window) has one floating progress dialog, fed by the existing list of long tasks, that opens by itself when a task the user started has run for more than about 1 second and does not lock the rest of the app.",
+      "acceptance": [
+        "Start a task that takes more than about 1 second (for example a quality check): the dialog appears; a task that ends sooner opens nothing",
+        "With the dialog open, typing in a terminal or editor, switching tabs and pressing other buttons all work as before",
+        "Long work started from different parts of the app appears in the same dialog"
+      ],
+      "rationale": "Every long wait needs the same clear sign that the app is working, without stopping the user from doing other things.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The dialog opening never takes the keyboard focus away from what the user is typing in",
+        "While the in-app browser page is on show, the dialog is fully visible and the page remains usable",
+        "The dialog is also visible in zen mode and while another app window or panel, such as a Git dialog, is open, without covering that dialog\u0027s buttons",
+        "Silent background work (the hourly update check, Git status, resource readings) never opens it",
+        "On a narrow window the dialog fits inside the window; with a very long workspace name or task label its text is shortened or wrapped and the buttons stay reachable"
+      ],
+      "pitfalls": [
+        "Do not create a second list of tasks beside the existing one"
+      ],
+      "rules": [
+        "TAU-012",
+        "PERF-001",
+        "USR-001",
+        "USR-002",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "progress dialog",
+          "attribute": "delay before opening",
+          "op": "equals",
+          "value": "1",
+          "unit": "seconds",
+          "scope": ""
+        },
+        {
+          "subject": "progress dialog",
+          "attribute": "locks the rest of the app",
+          "op": "must-not",
+          "value": "lock the app",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R3",
+      "text": "For each task the dialog shows what is running, which workspace (or \u0027App\u0027), how long it has been running, and something that keeps moving: \u0027batch N of M\u0027 when there is more than one batch, otherwise a moving bar with no percentage.",
+      "acceptance": [
+        "A task with one call shows a moving bar and an elapsed time that counts up every second",
+        "A quality check with several batches shows \u0027batch N of M\u0027 that advances, and the elapsed time keeps counting",
+        "Two tasks running at once appear together as separate entries",
+        "A task that fails stays listed with its reason until the user dismisses it or hides the dialog; a finished or stopped task leaves after the usual short time, and the dialog closes when nothing is left"
+      ],
+      "rationale": "A still picture looks like a hang; a single AI call has no percentage to report but must still visibly be alive.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Elapsed time counts from when the work started, not from when the dialog opened or was reopened",
+        "A task that ends, successfully or not, is never left shown as still running",
+        "With many tasks or a very long failure reason the dialog scrolls instead of growing past the window",
+        "With animations switched off in the app or the system, the elapsed time still shows that work is alive"
+      ],
+      "pitfalls": [
+        "Timers and animation must stop once no task is running"
+      ],
+      "rules": [
+        "TAU-012",
+        "PERF-001",
+        "USR-006"
+      ],
+      "facts": [
+        {
+          "subject": "elapsed time",
+          "attribute": "update interval",
+          "op": "at-most",
+          "value": "1",
+          "unit": "seconds",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R4",
+      "text": "The user can hide the dialog, which leaves its tasks running in the task strip, and can bring it back from the task strip.",
+      "acceptance": [
+        "Press Hide: the dialog closes, the work carries on and each task is still listed in the task strip",
+        "A control in the task strip, usable by mouse and keyboard, shows the dialog again",
+        "After hiding, starting another task that runs more than about 1 second opens the dialog again, listing all user-started tasks"
+      ],
+      "rationale": "The dialog informs; it must never get in the way of other work.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A hidden dialog does not reopen by itself for the tasks it was hidden with, including when they report new progress or fail",
+        "Hiding never stops or cancels any work"
+      ],
+      "pitfalls": [],
+      "rules": [
+        "TAU-012",
+        "USR-001",
+        "USR-002"
+      ],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

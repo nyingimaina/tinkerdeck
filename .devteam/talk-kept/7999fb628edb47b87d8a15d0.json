@@ -1,0 +1,450 @@
+{
+  "id": "t-20261229-062024-928d",
+  "created": "2026-12-29T06:20:24.7017306Z",
+  "updated": "2027-01-01T06:01:28.9933073Z",
+  "turns": [
+    {
+      "who": "you",
+      "text": "hello",
+      "at": "2026-12-30T10:52:57.8383951Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Hello. I can read your code, git history and logs to help pin down one issue. What is wrong, or what would you like to have, in lite-commander?",
+      "at": "2026-12-30T10:52:57.8385478Z",
+      "seconds": 10
+    },
+    {
+      "who": "you",
+      "text": "the run check button for quality does not get enabled and we are completely unable to use the functionality",
+      "at": "2027-01-01T05:44:43.2188324Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "The button is greyed out in only three cases:\n\n1. The app is still writing the workspace\u0027s starting rules. This happens when you first open the Quality tab.\n2. A check is already running.\n3. \u0022Changed since a commit I pick\u0022 is selected and no commit has been picked.\n\nMy best guess is the first one, but I have not seen it happen. The button stays off until Hakiri answers, and the screen gives you no way to skip or stop that step. Hakiri is allowed about 3 minutes to answer. If it fails, it looks like the app tries again the next time you open the tab.\n\nThe text on the screen will tell us which case it is. What do you see near the greyed-out button, and does it go away if you leave the tab open for 5 minutes?\n\nYou can also ask me to build now. The fix would be to make sure rule writing can never lock you out of running a check.",
+      "at": "2027-01-01T05:44:43.2188842Z",
+      "seconds": 52
+    },
+    {
+      "who": "you",
+      "text": "\u0022Preparing this workspace\u0027s rules\u2026\u0022",
+      "at": "2027-01-01T05:45:57.7651498Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "That settles which case it is. The app is still waiting for the workspace\u0027s starting rules, and it keeps Run check off until that finishes. There is no way to skip it. Starting rules are an extra, so they should never block a check.\n\nI don\u0027t know yet why the step takes so long or never finishes on your machine. This matters because if Hakiri itself is not answering, unlocking the button will let you press it, but the check may fail too. Have you ever seen that message go away after a few minutes, and if so, what replaced it? You don\u0027t need that answer to start the build. Pick how the button should behave below.",
+      "at": "2027-01-01T05:45:57.7651524Z",
+      "seconds": 26
+    },
+    {
+      "who": "you",
+      "text": "Looks like i was impatient. It does eventually enable but we need a better way to let the user know that the app has not hung. Suggest a global progress dialog which we would use anyway for all long running and async calls app wide",
+      "at": "2027-01-01T05:48:14.0771585Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Good, so nothing is broken. The app just gives too little sign that it is working.\n\nYou already have half of what you describe. There is one app-wide list of long tasks, shown as a strip near the bottom of the window. Quality checks and Git work use it. Writing the starting rules does not, so all you got was one still line of text.\n\nMy suggestion is to build a progress dialog on that same list, not a second system:\n\n- It opens by itself when a task runs for more than about a second, so quick calls don\u0027t flash.\n- It shows what is running, in which workspace, and for how long.\n- It always has something moving. It shows \u0022batch 2 of 5\u0022 when that is known. A single AI call has no percentage, so it gets a moving bar and the elapsed time.\n- It has Stop where the work can really be stopped, and Hide, which shrinks it to the strip.\n- It lists several tasks together, and a failure says why.\n\nAll long work would be registered there, starting with the rule writing. While rules are being written, the dialog would say that Run check becomes available afterwards. Stop would free the button sooner.\n\nThe one thing to decide is whether the dialog locks the rest of the app.",
+      "at": "2027-01-01T05:48:14.0771607Z",
+      "seconds": 43
+    },
+    {
+      "who": "you",
+      "text": "No, it floats and can be hidden",
+      "at": "2027-01-01T05:48:53.8969194Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Agreed: it floats, you can keep working, and you can hide it to the task strip.\n\nThis is clear enough to build. The dialog uses the app\u0027s existing task list and shows what is running, for how long, and that it is still moving. Writing the starting rules gets added to that list. Run check still waits for the rules, but the dialog says so.\n\nOne thing to settle is how far the first build goes. Some screens (Git dialogs, file operations, the rules editor, Hakiri settings, the theme finder) track their own waiting, and I haven\u0027t checked which of them can take long.",
+      "at": "2027-01-01T05:48:53.8969252Z",
+      "seconds": 12
+    },
+    {
+      "who": "you",
+      "text": "Also move every other long call in the app now",
+      "at": "2027-01-01T05:50:06.88574Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Done, every long call is now in the first build.\n\nOne correction to what I said before: the Git dialogs are already on the task list, as is all other Git work, including asking Hakiri about a conflict. They only need to appear in the new dialog.\n\nThese still need adding:\n- writing the starting rules\n- checking for, downloading and installing updates (when you ask for it)\n- searching, reading and installing themes\n- loading Hakiri\u0027s status and models in settings\n- creating, renaming, moving and deleting files\n- detecting a workspace\u0027s terminals and commands\n- searching across the workspace\n- rules editor loads and saves\n- the code check that runs after you save a file\n\nSome of these are usually quick. That is fine, because nothing shows unless it takes more than about a second. Stop appears only where the work can really be stopped. Silent background refreshes, such as the hourly update check and Git status, stay out.\n\nThe dialog is ready to build. One choice below is about the after-save code check, which starts without you asking.",
+      "at": "2027-01-01T05:50:06.8857423Z",
+      "seconds": 41
+    },
+    {
+      "who": "you",
+      "text": "Show it in the task strip only",
+      "at": "2027-01-01T05:51:12.5362794Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Agreed: the after-save code check shows in the task strip only and never opens the dialog.\n\nHere is what would be built:\n- One floating dialog, fed by the app\u0027s existing task list. It opens when a task you started runs for more than about a second. You can keep working, and hide it to the strip.\n- Each task shows what is running, where, and for how long, with something always moving. Stop appears only where the work can really be stopped.\n- The strip gets the same moving sign and elapsed time, so hidden tasks and the after-save check don\u0027t look stuck either.\n- Every long call on the list above goes onto the task list, starting with the starting rules. Run check still waits for them, and the dialog says so.\n- Silent background refreshes stay out.\n\nNothing else needs deciding. You can build now.",
+      "at": "2027-01-01T05:51:12.536282Z",
+      "seconds": 10
+    },
+    {
+      "who": "you",
+      "text": "Also when running quality check the stop button in the progress section in the bottom and the FAB are stacked ontop on each other, and this is just bad design",
+      "at": "2027-01-01T05:52:47.2003276Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "You\u0027re right, and the code shows why. The round background-terminals button floats in the bottom-right corner, on top of whatever is there. The main area leaves a gap for it, but the progress strip doesn\u0027t, and the strip puts Stop at its far right. So the two land on each other.\n\nI\u0027ll add this to the build, since we\u0027re already changing that strip:\n- When the round button is showing, the strip keeps its right-hand side clear, so Stop sits beside it and never under it. This applies to every task, not only quality checks.\n- The new progress dialog must not cover the round button or be covered by it.\n\nIf you\u0027d rather have this as a separate small fix, say so. Otherwise you can build now.",
+      "at": "2027-01-01T05:52:47.2003304Z",
+      "seconds": 22
+    },
+    {
+      "who": "you",
+      "text": "As a global rule, i would also want to add \n1. Code is DRY unless there is a good reason for duplication (which should be stated)\n2. For each stack hakiri queries what are the most common security exploits or developers make both idomatic to the language and to programming as a whole and adds rules to have these checked.\n3. Assume we are coding for an EC3 server with 2GB of RAM so all code sections especially I/O, network calls, async actions and loops e.t.c we are checking as a global rules is to be scored and flagged if it would be unduly slow on that box or would cause resource exhaustion if it had to handle 1000,000 iterations",
+      "at": "2027-01-01T05:59:03.478116Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "All three fit the quality check, which already has global rules. It\u0027s a different job from the progress dialog, so I\u0027ve noted it separately.\n\n**1. DRY.** Easy to add as a global rule, with \u0022duplication is fine if a comment says why\u0022. The limit: a check of your changes sends only the changed code, in batches. It can catch copies it sees together, but not a new copy of code that sits unchanged elsewhere.\n\n**2. Security and common mistakes per stack.** The app already asks Hakiri for starting rules from the stack, but for at most 10 general quality rules, and only once. It would need to ask for security exploits and common mistakes too. Workspaces that already have rules would need a way to get the new ones. The app sends only file names and project manifests, so expect the answer to come from what the AI already knows, not a live search.\n\n**3. The 2GB server** (I read \u0022EC3\u0022 as Amazon EC2). This can be a global rule covering I/O, network calls, async work and loops at 1,000,000 iterations. A default rule already flags unlimited loops and queries, but it\u0027s much narrower. The result is the AI\u0027s judgement from reading the code, not a measurement. Findings are currently marked only high, medium or low, so a numeric score would be new work.",
+      "at": "2027-01-01T05:59:03.478119Z",
+      "seconds": 33
+    },
+    {
+      "who": "you",
+      "text": "Add them to this build",
+      "at": "2027-01-01T06:00:31.6694028Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Added. The three rules are now part of this build, alongside the progress dialog and the button overlap fix. Here is how I would do them:\n\n- **DRY** and **2GB server** become built-in global rules, on in every workspace. You can switch them off like the other built-in ones. DRY allows duplication when a comment says why.\n- **Security and common mistakes:** Hakiri writes these once for each workspace from its stack, covering both the language and general programming. That includes workspaces that already have rules. Your own rules are not overwritten, and you can edit the new ones.\n\nWhat to expect:\n- The next time you open the Quality tab in a workspace, there is one wait while those rules are written. It shows in the new dialog.\n- A check of your changes only reads changed code, so it can miss a copy of code that hasn\u0027t changed.\n- The 2GB finding is the AI\u0027s judgement from reading the code, not a measurement.\n\nOne thing to decide is what \u0022scored\u0022 should look like.",
+      "at": "2027-01-01T06:00:31.6694073Z",
+      "seconds": 20
+    },
+    {
+      "who": "you",
+      "text": "Use high, medium and low",
+      "at": "2027-01-01T06:01:28.9932583Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "High, medium and low it is. Findings already carry these, so there is no new numeric score to build.\n\nFor the 2GB server rule, I would grade like this:\n- **High:** could run out of memory or connections, or crash or freeze the server, at 1,000,000 iterations.\n- **Medium:** would finish, but be unduly slow.\n- **Low:** wasteful, but unlikely to cause trouble on that box.\n\nHere is the whole build:\n1. A floating progress dialog you can hide, covering every long call. The after-save code check stays in the task strip only.\n2. The task strip keeps clear of the round terminals button, so Stop is never underneath it.\n3. DRY and the 2GB server as built-in global rules you can switch off.\n4. Security and common-mistake rules, written by Hakiri once per workspace from its stack, without overwriting your rules.\n\nNothing else needs deciding. You can build now.",
+      "at": "2027-01-01T06:01:28.9932607Z",
+      "seconds": 14
+    }
+  ],
+  "notes": [
+    {
+      "id": "N1",
+      "kind": "observation",
+      "text": "Run check is disabled only when a check is running, starting rules are being written (waiting), or \u0027since a commit\u0027 mode has no commit.",
+      "evidence": [
+        "src/features/quality/QualityControls.tsx:67",
+        "src/features/quality/QualityControls.tsx:133"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N2",
+      "kind": "observation",
+      "text": "The button component adds no disabling of its own here: internal busy handling is off, so it follows the three conditions.",
+      "evidence": [
+        "src/features/quality/chartStyle.ts:14",
+        "node_modules/jattac.libs.web.zest-button/dist/index.esm.js:1179"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N3",
+      "kind": "observation",
+      "text": "While starting rules are written, the tab shows \u0027Preparing this workspace\u0027s rules\u2026\u0027 and keeps Run check disabled until the request returns. There is no skip or stop control for it; Stop appears only for a running check.",
+      "evidence": [
+        "src/features/quality/QualityTab.tsx:75",
+        "src/features/quality/QualityTab.tsx:92",
+        "src/features/quality/QualityTab.tsx:99",
+        "src/features/quality/QualityControls.tsx:138"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N4",
+      "kind": "observation",
+      "text": "The Hakiri \u0027ask\u0027 call is allowed 180 seconds (6 x 30 s); the other calls 30 seconds each.",
+      "evidence": [
+        "src-tauri/src/features/hakiri/sidecar.rs:21",
+        "src-tauri/src/features/hakiri/sidecar.rs:143"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N5",
+      "kind": "observation",
+      "text": "Run check is greyed out while the starting-rules request is pending. The developer confirms it does eventually enable; the problem is that the wait looks like a hang.",
+      "evidence": [
+        "src/features/quality/QualityTab.tsx:73",
+        "src-tauri/src/features/quality/starter.rs:162",
+        "src-tauri/src/features/quality/starter.rs:183",
+        "Developer reports the screen says \u0022Preparing this workspace\u0027s rules\u2026\u0022",
+        "src/features/quality/QualityTab.tsx:75",
+        "src/features/quality/QualityTab.tsx:99",
+        "src/features/quality/QualityControls.tsx:133",
+        "Developer: \u0022It does eventually enable but we need a better way to let the user know that the app has not hung\u0022"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N6",
+      "kind": "observation",
+      "text": "Starting rules and checks share one gate, so simply enabling the button during rule writing would make the check fail with \u0027A check is already running\u0027. A fix has to cancel or separate the rule writing.",
+      "evidence": [
+        "src-tauri/src/features/quality/commands.rs:27",
+        "src-tauri/src/features/quality/commands.rs:365"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N7",
+      "kind": "observation",
+      "text": "Starting rules are marked done only when saved, so a failed or cancelled attempt can be tried again on a later open of the tab, blocking Run check again.",
+      "evidence": [
+        "src-tauri/src/features/quality/starter.rs:113",
+        "src-tauri/src/features/quality/starter.rs:170",
+        "src-tauri/src/features/quality/starter.rs:185"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N8",
+      "kind": "observation",
+      "text": "An app-wide task registry and task strip already exist: a task shows after 1 second, can have Stop and batch progress, and ended tasks stay briefly. Quality checks, Git operations and commit messages use it.",
+      "evidence": [
+        "src/shared/tasks/taskRegistry.ts:1",
+        "src/features/tasks/TaskStrip.tsx:24",
+        "src/App.tsx:2173",
+        "src/features/quality/checkRuns.ts:116",
+        "src/features/git/gitTask.ts:63",
+        "src/features/git/commitRuns.ts:144"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N9",
+      "kind": "observation",
+      "text": "Writing starting rules is not registered as a task. It only sets a local flag that shows a static line of text, with no Stop.",
+      "evidence": [
+        "src/features/quality/QualityTab.tsx:73",
+        "src/features/quality/QualityTab.tsx:79",
+        "src/features/quality/QualityTab.tsx:99"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N10",
+      "kind": "observation",
+      "text": "The task strip shows a progress bar only when there is more than one batch. Otherwise nothing moves and no elapsed time is shown.",
+      "evidence": [
+        "src/shared/tasks/taskRegistry.ts:50",
+        "src/features/tasks/TaskStrip.tsx:43"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N11",
+      "kind": "observation",
+      "text": "Corrects the earlier note: the Git dialogs\u0027 busy flags only serve the dialog itself. Their Git actions go through useGitOperations, which registers a task. Explorer operations, rules editor, Hakiri settings and theme finder do not use the registry.",
+      "evidence": [
+        "src/features/git/GitDialogs.tsx:233",
+        "src/features/explorer/useExplorerOps.ts:94",
+        "src/features/quality/RulesEditor.tsx:50",
+        "src/features/hakiri/HakiriSettings.tsx:148",
+        "src/themes/useThemeFinder.ts:47",
+        "src/features/git/GitDialogs.tsx:447"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N12",
+      "kind": "hypothesis",
+      "text": "Stop for rule writing can likely reuse the check\u0027s cancel call with the request id, since the starter already handles a cancelled answer. Not verified in the sidecar code.",
+      "evidence": [
+        "src/features/quality/checkRuns.ts:113",
+        "src-tauri/src/features/quality/starter.rs:186"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "N13",
+      "kind": "observation",
+      "text": "Developer decided the progress dialog floats without locking the rest of the app, and can be hidden.",
+      "evidence": [
+        "Developer: \u0022No, it floats and can be hidden\u0022"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N14",
+      "kind": "observation",
+      "text": "All mutating Git actions and the Hakiri conflict proposal are already tasks. Only the proposal has Stop.",
+      "evidence": [
+        "src/features/git/useGitOperations.ts:37",
+        "src/features/git/gitTask.ts:57",
+        "src/App.tsx:280",
+        "src/features/git/GitTab.tsx:50"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N15",
+      "kind": "observation",
+      "text": "Calls still to register: starting rules; manual update check, download and install; theme search, local scan and fetch; Hakiri status and models in settings; explorer create, rename, move and delete; workspace and command detection; workspace search (already cancellable); rules editor loads and saves (duration not measured, probably quick); code analyzer after save.",
+      "evidence": [
+        "src/features/quality/QualityTab.tsx:79",
+        "src/state/useUpdates.ts:45",
+        "src/state/useUpdates.ts:65",
+        "src/themes/useThemeFinder.ts:50",
+        "src/themes/useThemeFinder.ts:76",
+        "src/features/hakiri/HakiriSettings.tsx:99",
+        "src/features/explorer/useExplorerOps.ts:151",
+        "src/App.tsx:1545",
+        "src/features/apps/EditPane.tsx:173",
+        "src/features/finder/useWorkspaceSearch.ts:70",
+        "src/features/quality/RulesEditor.tsx:65",
+        "src/features/editor/CodeSurface.tsx:192"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N16",
+      "kind": "observation",
+      "text": "Developer decided the first build moves every other long call in the app onto the shared task list and dialog.",
+      "evidence": [
+        "Developer: \u0022Also move every other long call in the app now\u0022"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N17",
+      "kind": "observation",
+      "text": "The code analyzer starts by itself after a file is saved. The developer decided it shows in the task strip only and does not open the floating dialog.",
+      "evidence": [
+        "src/features/editor/CodeSurface.tsx:198",
+        "src/features/editor/CodeSurface.tsx:205",
+        "Developer: \u0022Show it in the task strip only\u0022"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N18",
+      "kind": "observation",
+      "text": "Separate layout problem, added to this build: the floating background-terminals button overlaps the task strip\u0027s Stop button. The button is fixed at right 16px, bottom 38px, above other content; the strip puts Stop at its far right on wide screens and leaves no gap. The main area does leave one.",
+      "evidence": [
+        "Developer: \u0022the stop button in the progress section in the bottom and the FAB are stacked ontop on each other\u0022",
+        "src/features/terminals/BackgroundTerminalMenu.module.css:4",
+        "src/features/tasks/TaskStrip.module.css:62",
+        "src/App.tsx:1921",
+        "src/App.tsx:2173"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N19",
+      "kind": "observation",
+      "text": "Wanted: when the floating button is showing, the task strip reserves room for it (FAB_CLEARANCE_PX already exists), and the new progress dialog and the button do not cover each other.",
+      "evidence": [
+        "src/features/terminals/BackgroundTerminalMenu.tsx:22",
+        "src/App.tsx:1921",
+        "Developer: \u0022this is just bad design\u0022"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N20",
+      "kind": "observation",
+      "text": "Quality rules, now part of this build by the developer\u0027s decision: global rules for (1) DRY unless a stated good reason, (2) per-stack security exploits and common developer mistakes, both language-specific and general, (3) flag and score code that would be slow or exhaust a 2GB server at 1,000,000 iterations. Developer wrote \u0027EC3\u0027, read as EC2.",
+      "evidence": [
+        "Developer: \u0022As a global rule, i would also want to add\u0022",
+        "Developer: \u0022Add them to this build\u0022"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N21",
+      "kind": "observation",
+      "text": "The app has six built-in global rules plus user global rules, at most 40 per level and 300 characters per rule text or check. One built-in rule already covers unbounded loops, reads and queries.",
+      "evidence": [
+        "src-tauri/src/features/quality/rules.rs:133",
+        "src-tauri/src/features/quality/rules.rs:160",
+        "src-tauri/src/features/quality/rules.rs:14",
+        "src-tauri/src/features/quality/commands.rs:125"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N22",
+      "kind": "observation",
+      "text": "A changes check judges only added or changed lines of the diff, sent in batches, so duplication of unchanged code elsewhere is not visible to it.",
+      "evidence": [
+        "src-tauri/src/features/quality/mod.rs:35",
+        "src-tauri/src/features/quality/mod.rs:3"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N23",
+      "kind": "observation",
+      "text": "Starting rules: at most 10 general quality rules from file names and manifests, asked once and only for a workspace with no rules. Security is not asked for.",
+      "evidence": [
+        "src-tauri/src/features/quality/starter.rs:24",
+        "src-tauri/src/features/quality/starter.rs:113",
+        "src-tauri/src/features/quality/starter.rs:50"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N24",
+      "kind": "observation",
+      "text": "Findings carry a high, medium or low severity and there is no numeric score. The developer decided to use high, medium and low, so no numeric score is built.",
+      "evidence": [
+        "src-tauri/src/features/quality/rules.rs:18",
+        "src-tauri/src/features/quality/mod.rs:35",
+        "src-tauri/src/features/quality/mod.rs:38",
+        "src-tauri/src/features/quality/mod.rs:46",
+        "Developer: \u0022Use high, medium and low\u0022"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N25",
+      "kind": "observation",
+      "text": "Proposed design, stated to the developer: rules 1 and 3 join the built-in default rules, which can be switched off. Rule 2 is generated by Hakiri once per workspace from its stack, including workspaces that already have rules, without overwriting them; the current starter path refuses those, so it needs its own done marker. Rules are limited to 40 per level and 300 characters each.",
+      "evidence": [
+        "src-tauri/src/features/quality/rules.rs:133",
+        "src-tauri/src/features/quality/rules.rs:192",
+        "src-tauri/src/features/quality/starter.rs:113",
+        "src-tauri/src/features/quality/store.rs:250",
+        "src-tauri/src/features/quality/rules.rs:14"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "N26",
+      "kind": "hypothesis",
+      "text": "Proposed grading for the 2GB server rule, stated to the developer: high = could exhaust memory or connections, or crash or freeze the server, at 1,000,000 iterations; medium = finishes but unduly slow; low = wasteful but unlikely to cause trouble.",
+      "evidence": [
+        "src-tauri/src/features/quality/mod.rs:38"
+      ],
+      "status": "open"
+    }
+  ],
+  "needs": [],
+  "warnings": [],
+  "issue": "Long calls such as writing starting rules look like a hang and need visible progress (floating dialog and task strip, with Stop not hidden under the terminals button), and the same build adds global quality rules for DRY, per-stack security and common mistakes, and fitness for a 2GB server, graded high, medium or low.",
+  "ready": true,
+  "missing": [],
+  "shared": [],
+  "wanted": [],
+  "declined": []
+}

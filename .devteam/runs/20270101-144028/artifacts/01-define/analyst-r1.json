@@ -1,0 +1,108 @@
+{
+  "summary": "This is revision 3 of 3 of a larger feature (R9 to R11). Tinkerdeck\u0027s Quality tab keeps each workspace\u0027s check results, so they survive closing the tab and restarting the app. The developer, who may be a novice, sees three cards (Security, Health, Efficiency) with a plain rating and counts, a trend graph for each drawn from whole-project checks, and a paged history of past reports. Every rule gets one of those three areas: built-in rules come sorted, the developer picks the area for their own rules, and the AI sorts the rules that already exist once. Charts and summary numbers come first; lists of findings and files come after.",
+  "requirements": [
+    {
+      "id": "R9",
+      "text": "The Quality tab has an overview with three cards, Security, Health and Efficiency, based on the latest whole-project check that was neither stopped nor had a failed part. Each card shows its rating (R6), counts of high, medium and low findings, the change in total since the qualifying check before it (for example \u00273 fewer\u0027), how many rules it was checked against, how old the check is, and one plain sentence saying what the area means.",
+      "acceptance": [
+        "After a whole-project check the three cards show rating, counts, rule count and age, for example \u0027Checked 3 days ago against 2 rules\u0027",
+        "After a second check with three fewer security findings the Security card says \u00273 fewer\u0027; equal totals say \u0027No change\u0027",
+        "After only one check the card says there is no earlier check to compare with",
+        "With no whole-project check every card reads Not measured and says how to run one",
+        "Running only an uncommitted-changes check leaves the cards unchanged"
+      ],
+      "rationale": "This is the at-a-glance answer a novice needs: how secure, healthy and efficient is my code.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "If the rules differ between the two compared checks, or either was partly checked, the card says so next to the change",
+        "If the latest whole-project check was stopped or had failures, the cards keep the earlier qualifying one and say that the newer one is not counted",
+        "If findings of that check belong to no area, the overview states how many are not counted on any card",
+        "A new whole-project check updates the cards without reopening the tab"
+      ],
+      "pitfalls": [
+        "A card must not present an old check as if it described the code as it is now"
+      ],
+      "rules": [
+        "USR-002",
+        "USR-005",
+        "USR-006",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "overview cards",
+          "attribute": "check type used",
+          "op": "equals",
+          "value": "whole project",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    },
+    {
+      "id": "R10",
+      "text": "Each trend graph marks a point where, compared with the previous point, a rule affecting that area was added, removed, switched on or off, moved to or from the area, or given a different severity.",
+      "acceptance": [
+        "Add a Security rule and run a whole-project check: the Security graph marks that point as \u0027Rules changed\u0027, and the Health and Efficiency graphs do not",
+        "Pointing at or focusing the mark says which rules were added, removed or changed",
+        "Running again with the same rules adds no mark"
+      ],
+      "rationale": "Counts can change without the code changing, and the developer must be able to tell.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Changing only a rule\u0027s wording or check adds no mark",
+        "Several rule changes between two checks give one mark listing them",
+        "The first point has no mark"
+      ],
+      "pitfalls": [
+        "The mark must be recognisable without relying on colour"
+      ],
+      "rules": [
+        "TAU-012",
+        "USR-006"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R11",
+      "text": "If saved history cannot be written or read, the developer is told, checks still run and show their results, and the unreadable saved data is not overwritten.",
+      "acceptance": [
+        "If saving a finished check fails, its report is still shown with a message that it was not saved",
+        "If saved history is damaged, the overview and history say it could not be read, not that there are no checks",
+        "Running a check with damaged history leaves the damaged data as it was and says the result was not saved"
+      ],
+      "rationale": "A silent loss would look like an empty or improved history.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A save interrupted by closing the app leaves the previously saved history readable",
+        "Damaged history in one workspace does not stop the developer using checks or rules"
+      ],
+      "pitfalls": [
+        "A failed save must not leave a half-written entry"
+      ],
+      "rules": [
+        "USR-003",
+        "TAU-012"
+      ],
+      "facts": [
+        {
+          "subject": "unreadable saved history",
+          "attribute": "overwritten",
+          "op": "must-not",
+          "value": "yes",
+          "unit": "",
+          "scope": ""
+        }
+      ]
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

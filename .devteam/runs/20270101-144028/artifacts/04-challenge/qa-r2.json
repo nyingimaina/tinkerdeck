@@ -1,0 +1,10 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "src-tauri/tests/quality_history.rs:693-719 r11_an_interrupted_save_leaves_the_previously_saved_history_readable saves a check, writes a partial index.json.tmp, then puts a directory at that path so the next index write fails. In both states it asserts index.json is byte-for-byte unchanged and page and overview still return the first entry; the failed save must also return 'Could not write'. A plain fs::write of the index in place of atomic::replace (history.rs:225) would not be blocked by the directory, so the test would fail. `cargo test --locked --test quality_history` run in this round: 21 passed, 0 failed, including this test."
+    }
+  ]
+}

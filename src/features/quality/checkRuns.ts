@@ -1,5 +1,6 @@
 // Each workspace's check, held outside the screen so leaving it stops nothing (R12, A4). A result is
-// kept while the workspace's Quality tab is open, and dropped if that tab was closed.
+// kept while the workspace's Quality tab is open, and dropped if that tab was closed, unless it could
+// not be saved: then this is its only copy and it stays until the next check (A1).
 import { useSyncExternalStore } from "react";
 import { qualityApi, type CheckMode, type CheckResult } from "../../api/quality";
 import { withTaskProgress } from "../../api/tasks";
@@ -82,7 +83,8 @@ export function holdCheckRun(workspaceId: string): () => void {
       return;
     }
     holds.delete(workspaceId);
-    if (!runs.get(workspaceId)?.running) runs.delete(workspaceId);
+    const run = runs.get(workspaceId);
+    if (!run?.running && !run?.result?.notSaved) runs.delete(workspaceId);
   };
 }
 
@@ -108,7 +110,9 @@ const failure = (message: string, included: string): CheckResult => ({
 });
 
 function endTask(task: TaskHandle, result: CheckResult) {
-  if (result.status === "done") task.done(result.truncated ? "Finished, partly checked" : undefined);
+  // A failure, so it is told even with the tab closed (R11).
+  if (result.notSaved) task.failed("The check finished but was not saved.");
+  else if (result.status === "done") task.done(result.truncated ? "Finished, partly checked" : undefined);
   else if (result.status === "failed" || result.status === "notReady") task.failed(result.message ?? "The check failed.");
   else if (result.status === "cancelled") task.cancelled();
   // Nothing to check, or a question to answer on the tab: nothing to announce.
@@ -144,7 +148,7 @@ export function startCheck(workspaceId: string, range: CheckRange, acceptSecrets
     stops.delete(workspaceId);
     endTask(handle, result);
     if (result.status === "done") savedCounts.set(workspaceId, (savedCounts.get(workspaceId) ?? 0) + 1);
-    if (!holds.has(workspaceId)) {
+    if (!holds.has(workspaceId) && !result.notSaved) {
       runs.delete(workspaceId);
       return;
     }

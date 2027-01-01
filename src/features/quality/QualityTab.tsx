@@ -5,6 +5,7 @@ import { withTaskProgress } from "../../api/tasks";
 import { api, errorText } from "../../api/tauri";
 import { taskRegistry, type TaskHandle } from "../../shared/tasks/taskRegistry";
 import { holdCheckRun } from "./checkRuns";
+import { Overview } from "./Overview";
 import { QualityControls } from "./QualityControls";
 import { RulesEditor } from "./RulesEditor";
 import { newRequestId } from "./requestId";
@@ -204,6 +205,8 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
       {sortNotice && <p role="status">{sortNotice}</p>}
 
       <div role="tabpanel" aria-label="Check" hidden={view !== "check"}>
+        {/* Outside the availability check: saved history is there even when no check can run. */}
+        <Overview workspaceId={workspaceId} active={active && view === "check"} />
         {problem && (
           <p className={styles.error} role="alert">
             {problem}

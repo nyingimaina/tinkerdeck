@@ -3063,6 +3063,50 @@ fn r1_a_history_that_cannot_be_written_leaves_the_result_as_it_was() {
     );
     assert_eq!(result.status, "done");
     assert_eq!(result.message, None);
+    assert!(result.not_saved.is_some());
+}
+
+#[test]
+fn r11_a_check_over_a_damaged_history_says_it_was_not_saved_and_leaves_it_alone() {
+    let repo = repo_with("a.rs");
+    write(repo.path(), "a.rs", "two\n");
+    let rules = defaults();
+    let config = tempdir().expect("config dir");
+    let stub = Stub::answering(NO_FINDINGS);
+    let spawner = stub.spawner();
+    let run = |id: &str| {
+        check_and_record(
+            &CheckArgs {
+                root: repo.path(),
+                mode: &Mode::Uncommitted,
+                rules: &rules,
+                request_id: id,
+                accept_secrets: false,
+                tool: None,
+                model: None,
+                spawner: &spawner,
+            },
+            config.path(),
+            "w",
+            || vec!["w".to_string()],
+            &|_, _| {},
+        )
+    };
+
+    let saved = run("r11-saved");
+    assert_eq!(saved.not_saved, None);
+    let json = serde_json::to_value(&saved).expect("json");
+    assert!(json.get("notSaved").is_none(), "{json}");
+
+    let index = config.path().join("quality-history/w/index.json");
+    fs::write(&index, "{ not json").expect("damage");
+    let result = run("r11-damaged");
+    assert_eq!(result.status, "done");
+    let why = result.not_saved.as_deref().expect("says it was not saved");
+    assert!(why.contains("could not be read"), "{why}");
+    let json = serde_json::to_value(&result).expect("json");
+    assert_eq!(json["notSaved"], why);
+    assert_eq!(fs::read_to_string(&index).expect("index"), "{ not json");
 }
 
 // ------------------------------------------------------------------------- R8 sorting rules

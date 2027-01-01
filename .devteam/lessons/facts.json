@@ -1,502 +1,6 @@
 {
   "facts": [
     {
-      "text": "The design puts AppResourceWiring at src/App.tsx.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "24b6d694b94685f2507e"
-        }
-      ],
-      "at": "2026-12-28T05:37:42.9844967+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "ResourceUsage serializes as {state:\u0022measuring\u0022|\u0022ready\u0022|\u0022unavailable\u0022, total:{cpuPercent,memoryBytes}, breakdown:[{workspaceId:string|null,cpuPercent,memoryBytes}]}; workspace groups sorted by id, base (workspaceId null) last.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/resources/mod.rs",
-          "hash": "a332f7a3b144b150e041"
-        }
-      ],
-      "at": "2026-12-28T05:52:56.1353441+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "ResourceMonitor::new(source, app_pid, terminal_pids, emitter, interval), SAMPLE_INTERVAL=2s, sample_tick(now) is public for deterministic tests; first tick after start/enable is a silent baseline (Measuring), next tick Ready.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/resources/mod.rs",
-          "hash": "a332f7a3b144b150e041"
-        }
-      ],
-      "at": "2026-12-28T05:52:56.1632734+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "commands are resource_usage() and set_resource_readout(enabled: bool); save_resource_readout saves config first and only then calls monitor.set_enabled.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/resources/commands.rs",
-          "hash": "bc83b36ea2c5751b113a"
-        }
-      ],
-      "at": "2026-12-28T05:52:56.1861282+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "WindowsProcessSource implements ProcessSource with ToolHelp snapshot, GetProcessTimes, GetProcessMemoryInfo; processors() uses std::thread::available_parallelism.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/resources/sample.rs",
-          "hash": "8d58f18d3c1589b533ff"
-        }
-      ],
-      "at": "2026-12-28T05:52:56.2159444+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "Runtime::live_pids() -\u003E Vec\u003C(String workspace_id, u32 pid)\u003E for TermState::Running terminals/Consoles with a live child.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/runtime.rs",
-          "hash": "8c2a0d28f9ba864aa13b"
-        }
-      ],
-      "at": "2026-12-28T05:52:56.2423135+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "Config.resource_readout defaults true (serde default \u0022yes\u0022); ConfigStore::set_resource_readout(bool) follows commit rules.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/model.rs",
-          "hash": "95022faf7599768bcab4"
-        }
-      ],
-      "at": "2026-12-28T05:52:56.2690587+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "monitor started in setup after app.manage(state), emits \u0022resource-usage\u0022 to tauri::EventTarget::webview(\u0022main\u0022); starts enabled per config.resource_readout.",
-      "role": "developer",
-      "stage": "Build",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "65ffc67a9225a664fe23"
-        }
-      ],
-      "at": "2026-12-28T05:52:56.2880108+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "ResourceMonitor owns a single thread; sample_tick first tick is a silent baseline, set_enabled clears previous map and emits Measuring when re-enabled; ResourceUsage serializes state/total/breakdown camelCase.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/resources/mod.rs",
-          "hash": "a332f7a3b144b150e041"
-        }
-      ],
-      "at": "2026-12-28T06:06:53.5043601+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "WindowsProcessSource opens each attributed pid with PROCESS_QUERY_LIMITED_INFORMATION|PROCESS_VM_READ and closes it immediately; OpenProcess failure returns Ok(None) (process skipped).",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/resources/sample.rs",
-          "hash": "8d58f18d3c1589b533ff"
-        }
-      ],
-      "at": "2026-12-28T06:06:53.5199028+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "live_pids() filters TermState::Running terminals/Consoles and reads pid from Terminal.live; verified by tests/resources.rs.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/runtime.rs",
-          "hash": "8c2a0d28f9ba864aa13b"
-        }
-      ],
-      "at": "2026-12-28T06:06:53.5336152+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "ResourceMonitor holds \u0060inner\u0060 (parking_lot::Mutex) while invoking the UsageEmitter on set_enabled/sample_tick; emitter only calls tauri emit_to(\u0022main\u0022) and never re-enters the monitor.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/resources/mod.rs",
-          "hash": "a332f7a3b144b150e041"
-        }
-      ],
-      "at": "2026-12-28T06:06:56.6069129+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "WindowsProcessSource uses ToolHelp snapshot \u002B OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|PROCESS_VM_READ) \u002B GetProcessTimes/GetProcessMemoryInfo; access failure returns Ok(None), API failure returns Err (whole reading Unavailable).",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/resources/sample.rs",
-          "hash": "8d58f18d3c1589b533ff"
-        }
-      ],
-      "at": "2026-12-28T06:06:56.6222065+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "set_resource_readout locks AppState.config then calls monitor.set_enabled; save is committed before toggling, so locked config cannot change sampling.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/resources/commands.rs",
-          "hash": "bc83b36ea2c5751b113a"
-        }
-      ],
-      "at": "2026-12-28T06:06:56.635857+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "monitor thread started in setup after app.manage(state), emits \u0022resource-usage\u0022 only to EventTarget::webview(\u0022main\u0022); capabilities default.json still restricts webviews to [\u0022main\u0022].",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "65ffc67a9225a664fe23"
-        }
-      ],
-      "at": "2026-12-28T06:06:56.6555504+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "Runtime::live_pids() filters TermState::Running and maps live.pid to workspace_id; no pid or process name leaves the backend.",
-      "role": "security",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/runtime.rs",
-          "hash": "8c2a0d28f9ba864aa13b"
-        }
-      ],
-      "at": "2026-12-28T06:06:56.6715824+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "A1/A2/R6 tests; a1_cargo test (531-613) parses dependency sections and asserts full crate baseline plus 8 windows-sys features.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/tests/resources.rs",
-          "hash": "afdd4a03597fc7be29d9"
-        }
-      ],
-      "at": "2026-12-28T06:12:45.6185368+00:00",
-      "runs": [
-        "20261228-052948"
-      ]
-    },
-    {
-      "text": "SAMPLE_INTERVAL=2s is defined here but no test references it; tests pass their own Duration::from_secs(2) / 25ms.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/resources/mod.rs",
-          "hash": "a332f7a3b144b150e041"
-        }
-      ],
-      "at": "2026-12-28T07:51:45.2284558+00:00",
-      "runs": [
-        "20261228-061350"
-      ]
-    },
-    {
-      "text": "ResourceMonitor is constructed with WindowsProcessSource, std::process::id(), Runtime::live_pids and SAMPLE_INTERVAL, then started; emitter sends \u0027resource-usage\u0027 to webview \u0027main\u0027.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "65ffc67a9225a664fe23"
-        }
-      ],
-      "at": "2026-12-28T07:51:45.2541361+00:00",
-      "runs": [
-        "20261228-061350"
-      ]
-    },
-    {
-      "text": "resourceReadoutOn = L.config?.resourceReadout !== false; ResourceUsageProvider wraps the app and is enabled only when loaded and readout is on; pane/readout close on readout off or zen.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "a505e363b54f5aab513a"
-        }
-      ],
-      "at": "2026-12-28T07:51:45.2729488+00:00",
-      "runs": [
-        "20261228-061350"
-      ]
-    },
-    {
-      "text": "buildBreakdownRows orders current workspace (even zero), other active workspaces in config order with display names, then Tinkerdeck base row.",
-      "role": "qa",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/resources/resourceFormat.ts",
-          "hash": "5bcb27911f0ada1fd045"
-        }
-      ],
-      "at": "2026-12-28T07:51:45.2952325+00:00",
-      "runs": [
-        "20261228-061350"
-      ]
-    },
-    {
-      "text": "ResourceMonitor::build_reading defaults a pid absent from the previous tick map to its current CPU time (line 345), so a newly seen/short-lived process contributes 0.0% CPU for its first observed tick.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/resources/mod.rs",
-          "hash": "a332f7a3b144b150e041"
-        }
-      ],
-      "at": "2026-12-28T08:01:33.1503902+00:00",
-      "runs": [
-        "20261228-061350"
-      ]
-    },
-    {
-      "text": "monitor.start() failure at line 259 is only logged; the monitor\u0027s reading stays Measuring forever and nothing emits Unavailable.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "65ffc67a9225a664fe23"
-        }
-      ],
-      "at": "2026-12-28T08:01:33.1656666+00:00",
-      "runs": [
-        "20261228-061350"
-      ]
-    },
-    {
-      "text": "monitor is created with features::resources::SAMPLE_INTERVAL; no test in src-tauri/tests references SAMPLE_INTERVAL (tests build their own 2s/25ms intervals).",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/lib.rs",
-          "hash": "65ffc67a9225a664fe23"
-        }
-      ],
-      "at": "2026-12-28T08:01:33.1798808+00:00",
-      "runs": [
-        "20261228-061350"
-      ]
-    },
-    {
-      "text": "catch at lines 65-67 runs for both onUsage and usage() rejections and sets UNAVAILABLE with no retry; it can overwrite a live Ready event if usage() rejects after gotEvent.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/resources/ResourceUsageProvider.tsx",
-          "hash": "f0d4a67e1c815cd8fc0a"
-        }
-      ],
-      "at": "2026-12-28T08:01:33.1997978+00:00",
-      "runs": [
-        "20261228-061350"
-      ]
-    },
-    {
-      "text": "always mounted while readout is enabled; open prop comes from App as resourcePaneOpen \u0026\u0026 !zen; row 0 is the current workspace only when currentWorkspaceId is non-null.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/features/resources/ResourceBreakdownPane.tsx",
-          "hash": "3c23133a70e522c7ed1e"
-        }
-      ],
-      "at": "2026-12-28T08:01:33.2182713+00:00",
-      "runs": [
-        "20261228-061350"
-      ]
-    },
-    {
-      "text": "resourceReadoutOn is L.config?.resourceReadout !== false; pane and readout are inside the zen-hidden chrome div, and the readout is removed (not just hidden) when the pref is off.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src/App.tsx",
-          "hash": "a505e363b54f5aab513a"
-        }
-      ],
-      "at": "2026-12-28T08:01:33.2378847+00:00",
-      "runs": [
-        "20261228-061350"
-      ]
-    },
-    {
-      "text": "The design puts WorkspaceRuleStorage at src-tauri/src/model.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/model.rs",
-          "hash": "95022faf7599768bcab4"
-        }
-      ],
-      "at": "2026-12-30T20:53:46.9388564+00:00",
-      "runs": [
-        "20261230-204435"
-      ]
-    },
-    {
-      "text": "The design puts GlobalRuleStorage at src-tauri/src/config.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/config.rs",
-          "hash": "1d59e85f8827e544de31"
-        }
-      ],
-      "at": "2026-12-30T20:53:46.951989+00:00",
-      "runs": [
-        "20261230-204435"
-      ]
-    },
-    {
-      "text": "The design puts SinceCommitDiff at src-tauri/src/features/hakiri/diff.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/diff.rs",
-          "hash": "71b78b923c5ba1631c77"
-        }
-      ],
-      "at": "2026-12-30T20:53:46.9924329+00:00",
-      "runs": [
-        "20261230-204435"
-      ]
-    },
-    {
-      "text": "The design puts HakiriExposure at src-tauri/src/features/hakiri/mod.rs.",
-      "role": "planchecker",
-      "stage": "Design",
-      "source": "engine",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/mod.rs",
-          "hash": "74824ecc5972114847e4"
-        }
-      ],
-      "at": "2026-12-30T20:53:47.0416335+00:00",
-      "runs": [
-        "20261230-204435"
-      ]
-    },
-    {
       "text": "The design puts CommandRegistration at src-tauri/src/lib.rs.",
       "role": "planchecker",
       "stage": "Design",
@@ -504,77 +8,14 @@
       "anchors": [
         {
           "path": "src-tauri/src/lib.rs",
-          "hash": "a3d8e9e1834fc4ef52ae"
+          "hash": "43950c73c96fb711928f"
         }
       ],
-      "at": "2027-01-01T11:23:51.3949663+00:00",
+      "at": "2027-01-01T14:44:49.6678928+00:00",
       "runs": [
         "20261230-204435",
-        "20270101-111305"
-      ]
-    },
-    {
-      "text": "six commands registered in lib.rs; no window caller yet (no src/api/quality.ts or src/features/quality).",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/quality/commands.rs",
-          "hash": "76aa368e0c31c2e3c869"
-        }
-      ],
-      "at": "2026-12-30T21:17:16.2750089+00:00",
-      "runs": [
-        "20261230-204435"
-      ]
-    },
-    {
-      "text": "run_check does resolve -\u003E diff -\u003E secret scan -\u003E one ask -\u003E parse_findings.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/quality/mod.rs",
-          "hash": "b64cc8ad2f86ca186683"
-        }
-      ],
-      "at": "2026-12-30T21:17:16.2987883+00:00",
-      "runs": [
-        "20261230-204435"
-      ]
-    },
-    {
-      "text": "commit() rewrites quality-rules.json from parsed data only; skipped entries are lost.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/quality/store.rs",
-          "hash": "25092c997f3e0ece1559"
-        }
-      ],
-      "at": "2026-12-30T21:17:16.3317492+00:00",
-      "runs": [
-        "20261230-204435"
-      ]
-    },
-    {
-      "text": "run_diff limits git diff to selected paths, so renames show as whole new files.",
-      "role": "reviewer",
-      "stage": "Challenge",
-      "source": "agent",
-      "anchors": [
-        {
-          "path": "src-tauri/src/features/hakiri/diff.rs",
-          "hash": "476941c6c7a38b11d0b3"
-        }
-      ],
-      "at": "2026-12-30T21:17:16.3579975+00:00",
-      "runs": [
-        "20261230-204435"
+        "20270101-111305",
+        "20270101-144028"
       ]
     },
     {
@@ -6399,6 +5840,566 @@
       "at": "2027-01-01T14:35:12.4054692+00:00",
       "runs": [
         "20270101-131834"
+      ]
+    },
+    {
+      "text": "check_and_record only logs a failed history::record; the window is not told",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/commands.rs",
+          "hash": "c32f8f036257091ee26e"
+        }
+      ],
+      "at": "2027-01-01T14:43:27.657617+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "record() reads the index first, so a damaged one makes it return before writing anything",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/history.rs",
+          "hash": "75fedc27b4a7d58195ab"
+        }
+      ],
+      "at": "2027-01-01T14:43:27.6727514+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "saved rule sets hold only id/area/severity of rules in force (no text, no switched-off rules)",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/history.rs",
+          "hash": "75fedc27b4a7d58195ab"
+        }
+      ],
+      "at": "2027-01-01T14:43:27.6851974+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "AreaCards may be imported statically only by QualityReport; others must lazy() it",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/chartLibrary.test.ts",
+          "hash": "abcdfc0fb46c9380982a"
+        }
+      ],
+      "at": "2027-01-01T14:43:27.7050724+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "a finished run is deleted when no Quality tab holds the workspace",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/checkRuns.ts",
+          "hash": "c21f667e7c1b302d0956"
+        }
+      ],
+      "at": "2027-01-01T14:43:27.7203387+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "mocks qualityApi as a whole, so a new qualityApi method needs a mock there too",
+      "role": "architect",
+      "stage": "Design",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/App.quality.test.tsx",
+          "hash": "24e95586f7fffc2b8c79"
+        }
+      ],
+      "at": "2027-01-01T14:43:27.7370318+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts OverviewQuery (history::overview, qualifies) at src-tauri/src/features/quality/history.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/history.rs",
+          "hash": "75fedc27b4a7d58195ab"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.609678+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts OverviewCommand (quality_history_overview) at src-tauri/src/features/quality/history_commands.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/history_commands.rs",
+          "hash": "1255d57ab4796dcb5a64"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.6331204+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts QualityApi types and historyOverview at src/api/quality.ts.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/api/quality.ts",
+          "hash": "7c0f70f1938be8c9e527"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.6703948+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts AreaCards optional label, card name and detail at src/features/quality/AreaCards.tsx.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/quality/AreaCards.tsx",
+          "hash": "a8e99bfee27933b74fb3"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.7224709+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts QualityTab mounts the overview at src/features/quality/QualityTab.tsx.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/quality/QualityTab.tsx",
+          "hash": "9892644757edc60ff4ac"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.7362791+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts TrendPoint changes at src-tauri/src/features/quality/history.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/history.rs",
+          "hash": "75fedc27b4a7d58195ab"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.7627532+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts Rule change wording and chart rows at src/features/quality/trendModel.ts.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/quality/trendModel.ts",
+          "hash": "ad3af6b15499dc19e45c"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.7743756+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts TrendChart rule-change mark at src/features/quality/TrendChart.tsx.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/quality/TrendChart.tsx",
+          "hash": "7deb35dfecd60f76778d"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.7871094+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts TrendsView rules-changed column at src/features/quality/TrendsView.tsx.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/quality/TrendsView.tsx",
+          "hash": "d31a89f813b75adc2869"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.8071976+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts Quality styles (overview and mark) at src/features/quality/Quality.module.css.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/quality/Quality.module.css",
+          "hash": "32f61733fb4e92d23d1e"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.8278295+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts CheckResult.not_saved and module declaration at src-tauri/src/features/quality/mod.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/mod.rs",
+          "hash": "b7ac024bf60ab6025179"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.849251+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts check_and_record reports a failed save at src-tauri/src/features/quality/commands.rs.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/commands.rs",
+          "hash": "c32f8f036257091ee26e"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.8698237+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts Outcome not-saved alert at src/features/quality/Outcome.tsx.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/quality/Outcome.tsx",
+          "hash": "566a6c4355647904ece9"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.8900075+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "The design puts checkRuns not-saved task ending and retention at src/features/quality/checkRuns.ts.",
+      "role": "architect",
+      "stage": "Design",
+      "source": "engine",
+      "anchors": [
+        {
+          "path": "src/features/quality/checkRuns.ts",
+          "hash": "c21f667e7c1b302d0956"
+        }
+      ],
+      "at": "2027-01-01T14:44:49.9071645+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "overview() gets rulesDiffer from area_rules() set comparison; qualifies() is shared with trends. The later rule_changes diff can replace area_rules().",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/history.rs",
+          "hash": "2e0637432b53c066646e"
+        }
+      ],
+      "at": "2027-01-01T14:54:01.9102384+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "TrendPoint.changes? and CheckResult.notSaved? are typed but the core does not send them yet; RuleChange from/to hold a severity, or an area for moves.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/api/quality.ts",
+          "hash": "ee33bc753a6709cdf072"
+        }
+      ],
+      "at": "2027-01-01T14:54:01.9279591+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "reads history-overview through useSavedRead, so a new component test mocking qualityApi with QualityTab needs historyOverview.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/Overview.tsx",
+          "hash": "8d1beb4b805998516eab"
+        }
+      ],
+      "at": "2027-01-01T14:54:01.9433505+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "check_and_record now sets CheckResult.not_saved when history::record fails; the window does not show it yet (Outcome.tsx, checkRuns.ts).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/commands.rs",
+          "hash": "255d034fdf2c3d908079"
+        }
+      ],
+      "at": "2027-01-01T15:10:51.3457194+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "diff() is the one rule comparison, used by history::trends (TrendPoint.changes) and history::overview (rulesDiffer).",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/rule_changes.rs",
+          "hash": "fd69094a7c6f0dc35dd2"
+        }
+      ],
+      "at": "2027-01-01T15:10:51.3688451+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "rule-change and partly marks share styles.mark; flags sit in the top margin at a fixed height.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/TrendChart.tsx",
+          "hash": "d39cb8ee9d510797fb15"
+        }
+      ],
+      "at": "2027-01-01T15:10:51.3881615+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "a5_the_application_version_is_not_bumped pins 4.0.5 while the app is at a later version, so it fails independently of quality work.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/tests/browser.rs",
+          "hash": "3f5ae82e1b5e8016f765"
+        }
+      ],
+      "at": "2027-01-01T15:10:51.4060169+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "a result with notSaved ends its task as failed and is kept after the last tab closes, until the next check.",
+      "role": "developer",
+      "stage": "Build",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/checkRuns.ts",
+          "hash": "1278bb9379dfe538a138"
+        }
+      ],
+      "at": "2027-01-01T15:18:19.361894+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "replace() writes \u0060\u003Cpath\u003E.tmp\u0060 then renames; history.rs uses it for reports and index.json; no test in src-tauri/tests covers it.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/shared/atomic.rs",
+          "hash": "5192df35717e0522205d"
+        }
+      ],
+      "at": "2027-01-01T15:22:12.0803682+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "the \u0022findings come from rules with no area\u0022 sentence on the overview is rendered here, not in Overview.tsx.",
+      "role": "qa",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/AreaCards.tsx",
+          "hash": "59d6cb452431cf768051"
+        }
+      ],
+      "at": "2027-01-01T15:22:12.099252+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "a check stopped, not ready or failed before any batch succeeds is not \u0060done\u0060, so history never saves it and the overview cannot note it.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/mod.rs",
+          "hash": "eaf6313654410f72ccaf"
+        }
+      ],
+      "at": "2027-01-01T15:22:13.6103011+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "the no-area findings line is built in and speaks of \u0027the whole rating\u0027, also on the overview.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/features/quality/AreaCards.tsx",
+          "hash": "59d6cb452431cf768051"
+        }
+      ],
+      "at": "2027-01-01T15:22:13.6300091+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "a task that ends before it is revealed is removed, so quick failures are never listed.",
+      "role": "reviewer",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src/shared/tasks/taskRegistry.ts",
+          "hash": "d1c1fb44c37f5ba52a01"
+        }
+      ],
+      "at": "2027-01-01T15:22:13.6562102+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "record() writes the report before the index; a failed index write leaves an orphan report until the next successful save.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/history.rs",
+          "hash": "7eb5aa3f5e5beae966be"
+        }
+      ],
+      "at": "2027-01-01T15:22:41.2657242+00:00",
+      "runs": [
+        "20270101-144028"
+      ]
+    },
+    {
+      "text": "overview and trends go through open() (configured workspace ids only); rule change lists are capped at 10 per area plus a count.",
+      "role": "security",
+      "stage": "Challenge",
+      "source": "agent",
+      "anchors": [
+        {
+          "path": "src-tauri/src/features/quality/history.rs",
+          "hash": "7eb5aa3f5e5beae966be"
+        }
+      ],
+      "at": "2027-01-01T15:22:41.2804346+00:00",
+      "runs": [
+        "20270101-144028"
       ]
     }
   ]

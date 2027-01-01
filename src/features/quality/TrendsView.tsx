@@ -4,7 +4,7 @@ import ZestButton from "jattac.libs.web.zest-button";
 import { qualityApi, type TrendPoint } from "../../api/quality";
 import { PLAIN_CLICK } from "./chartStyle";
 import { savedTime } from "./SavedReport";
-import { AREAS, areaText, chartRows, missedText, notOnGraphs, windowOf } from "./trendModel";
+import { AREAS, areaText, chartRows, missedText, notOnGraphs, pointChanges, windowOf } from "./trendModel";
 import { ReadProblem, useSavedRead } from "./useSavedRead";
 import styles from "./Quality.module.css";
 
@@ -19,6 +19,7 @@ const COLUMNS = [
     displayLabel: "Coverage",
     cellRenderer: (p: TrendPoint) => (p.partly ? `Partly checked. ${missedText(p.missed)}` : "Whole project"),
   },
+  { displayLabel: "Rules changed", cellRenderer: pointChanges },
 ];
 
 const sameIds = (old: TrendPoint[], next: TrendPoint[]) =>

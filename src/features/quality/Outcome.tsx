@@ -42,6 +42,11 @@ export function Outcome({ result, workspaceName, onDetail }: Props) {
           {bad ? `Check failed: ${result.message}` : result.message}
         </p>
       )}
+      {result.notSaved && (
+        <p className={styles.error} role="alert">
+          This check was not saved to history: {result.notSaved}
+        </p>
+      )}
       {result.status === "done" && (
         <Suspense fallback={<p role="status">Drawing the report…</p>}>
           <QualityReport result={result} workspaceName={workspaceName} onSelect={select} />

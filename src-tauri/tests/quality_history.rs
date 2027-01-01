@@ -11,8 +11,8 @@ use tinkerdeck_lib::config::{ConfigStore, FILE_NAME};
 use tinkerdeck_lib::features::quality::areas::{area_of, Area};
 use tinkerdeck_lib::features::quality::findings::{Counts, Finding};
 use tinkerdeck_lib::features::quality::history::{
-    page, record, report, save_forgetting_removed, trends, CheckKind, Finished, ReportState,
-    MAX_MISSED_CHARS, MAX_REPORTS, MAX_SUMMARIES, PAGE_SIZE,
+    overview, page, record, report, save_forgetting_removed, trends, AreasDiffer, CheckKind,
+    Finished, ReportState, MAX_MISSED_CHARS, MAX_REPORTS, MAX_SUMMARIES, PAGE_SIZE,
 };
 use tinkerdeck_lib::features::quality::range::Mode;
 use tinkerdeck_lib::features::quality::report::build;
@@ -58,6 +58,7 @@ fn done(findings: Vec<Finding>) -> (CheckResult, RunFacts) {
         by_area: Default::default(),
         rules_by_area: Default::default(),
         included: "all".into(),
+        not_saved: None,
     };
     let facts = RunFacts {
         rule_counts: built.rule_counts,
@@ -528,6 +529,193 @@ fn a1_every_shipped_rule_has_an_area_and_its_findings_are_counted_there() {
     assert_eq!(points[0].health.map(|c| c.low), Some(3));
     assert_eq!(points[0].efficiency.map(|c| c.low), Some(3));
     assert_eq!(points[0].unsorted.medium, 1);
+}
+
+// ------------------------------------------------------------------------------ R9 overview
+
+/// A whole-project check, changed as a run that missed something would be.
+fn baseline(dir: &Path, rules: &[Rule], change: impl FnOnce(&mut RunFacts)) -> String {
+    let mut run = one_high();
+    change(&mut run.1);
+    save_with(dir, "w1", &Mode::Baseline, &run, rules)
+        .expect("saved")
+        .expect("an entry")
+}
+
+#[test]
+fn r9_the_overview_compares_the_two_newest_whole_checks_that_count() {
+    let dir = tempdir().expect("dir");
+    let empty = overview(dir.path(), &known(), "w1").expect("overview");
+    assert_eq!((empty.latest, empty.previous), (None, None));
+    assert!(!empty.newer_not_counted);
+
+    let first = baseline(dir.path(), &defaults(), |_| {});
+    let second = baseline(dir.path(), &defaults(), |_| {});
+    save(dir.path(), &Mode::Uncommitted, &one_high());
+    save(dir.path(), &Mode::Since("abc".into()), &one_high());
+    let seen = overview(dir.path(), &known(), "w1").expect("overview");
+    assert_eq!(seen.latest.expect("latest").summary.id, second);
+    assert_eq!(seen.previous.expect("previous").summary.id, first);
+    assert!(
+        !seen.newer_not_counted,
+        "smaller checks are not whole-project checks"
+    );
+    assert_eq!(seen.rules_differ, AreasDiffer::default());
+}
+
+#[test]
+fn r9_a_newer_stopped_or_failed_whole_check_is_not_counted_and_says_so() {
+    for stop in [true, false] {
+        let dir = tempdir().expect("dir");
+        let miss = |facts: &mut RunFacts| {
+            facts.stopped = stop;
+            facts.failed = !stop;
+        };
+        baseline(dir.path(), &defaults(), miss);
+        let none = overview(dir.path(), &known(), "w1").expect("overview");
+        assert_eq!(none.latest, None);
+        assert!(none.newer_not_counted);
+
+        let good = baseline(dir.path(), &defaults(), |_| {});
+        let seen = overview(dir.path(), &known(), "w1").expect("overview");
+        assert!(!seen.newer_not_counted, "an older one is of no interest");
+
+        baseline(dir.path(), &defaults(), miss);
+        let kept = overview(dir.path(), &known(), "w1").expect("overview");
+        assert_eq!(kept.latest, seen.latest);
+        assert_eq!(kept.latest.expect("latest").summary.id, good);
+        assert!(kept.newer_not_counted);
+    }
+}
+
+#[test]
+fn r9_rules_that_differ_are_said_for_the_areas_they_belong_to() {
+    let dir = tempdir().expect("dir");
+    let differ = |rules: &[Rule]| {
+        baseline(dir.path(), rules, |_| {});
+        overview(dir.path(), &known(), "w1")
+            .expect("overview")
+            .rules_differ
+    };
+    let mut rules = defaults();
+    differ(&rules);
+    // Only words and the case of an id change: the same rules.
+    for rule in &mut rules {
+        rule.text.push_str(" Reworded.");
+        rule.id = rule.id.to_ascii_uppercase();
+    }
+    assert_eq!(differ(&rules), AreasDiffer::default());
+
+    // A rule moves from Security to Health; Efficiency is untouched.
+    rules
+        .iter_mut()
+        .find(|r| r.area == Some(Area::Security))
+        .expect("a security rule")
+        .area = Some(Area::Health);
+    let moved = AreasDiffer {
+        security: true,
+        health: true,
+        efficiency: false,
+    };
+    assert_eq!(differ(&rules), moved);
+
+    let only_efficiency = AreasDiffer {
+        efficiency: true,
+        ..AreasDiffer::default()
+    };
+    let rule = rules
+        .iter_mut()
+        .find(|r| r.area == Some(Area::Efficiency))
+        .expect("an efficiency rule");
+    rule.severity = if rule.severity == Severity::Low {
+        Severity::High
+    } else {
+        Severity::Low
+    };
+    assert_eq!(differ(&rules), only_efficiency, "severity");
+
+    let gone = rules
+        .iter()
+        .position(|r| r.area == Some(Area::Efficiency))
+        .expect("an efficiency rule");
+    rules.remove(gone);
+    assert_eq!(differ(&rules), only_efficiency, "removed");
+}
+
+#[test]
+fn r10_a_trend_point_carries_the_changes_since_the_point_before() {
+    let dir = tempdir().expect("dir");
+    let mut rules = defaults();
+    baseline(dir.path(), &rules, |_| {});
+    // Only the words and the check change: no mark.
+    rules[0].text.push_str(" Reworded.");
+    rules[0].check.push_str(" Reworded.");
+    baseline(dir.path(), &rules, |_| {});
+    let mut added = rules[0].clone();
+    added.id = "new-security-rule".into();
+    added.area = Some(Area::Security);
+    rules.push(added);
+    baseline(dir.path(), &rules, |_| {});
+    baseline(dir.path(), &rules, |_| {});
+
+    let points = trends(dir.path(), &known(), "w1").expect("trends");
+    let named: Vec<Vec<&str>> = points
+        .iter()
+        .map(|point| {
+            let changes = &point.changes;
+            [&changes.security, &changes.health, &changes.efficiency]
+                .iter()
+                .flat_map(|list| list.items.iter().map(|change| change.rule.as_str()))
+                .collect()
+        })
+        .collect();
+    // No mark for the first point, for new wording or for the same rules again.
+    let expected: [&[&str]; 4] = [&[], &[], &["new-security-rule"], &[]];
+    assert_eq!(named, expected);
+}
+
+#[test]
+fn r9_r11_a_damaged_history_gives_no_overview_and_stays_as_it_is() {
+    let dir = tempdir().expect("dir");
+    baseline(dir.path(), &defaults(), |_| {});
+    fs::write(index_of(dir.path()), b"{ not json").expect("damage");
+    let problem = overview(dir.path(), &known(), "w1").expect_err("unreadable");
+    assert!(problem.contains("could not be read"), "{problem}");
+    assert_eq!(
+        fs::read(index_of(dir.path())).expect("index"),
+        b"{ not json"
+    );
+    // The damage is one workspace's own.
+    assert!(overview(dir.path(), &known(), "w2").is_ok());
+    assert!(overview(dir.path(), &known(), "gone").is_err());
+}
+
+#[test]
+fn r11_an_interrupted_save_leaves_the_previously_saved_history_readable() {
+    let dir = tempdir().expect("dir");
+    let first = save(dir.path(), &Mode::Baseline, &one_high());
+    let index = index_of(dir.path());
+    let saved_index = fs::read(&index).expect("index");
+    let tmp = index.with_file_name("index.json.tmp");
+    let assert_still_readable = || {
+        assert_eq!(fs::read(&index).expect("index"), saved_index);
+        let listed = page(dir.path(), &known(), "w1", 1).expect("page");
+        assert_eq!(listed.total, 1);
+        assert_eq!(listed.entries[0].summary.id, first);
+        let shown = overview(dir.path(), &known(), "w1").expect("overview");
+        assert_eq!(shown.latest.expect("latest").summary.id, first);
+    };
+
+    // The app closed in the middle of writing the next index.
+    fs::write(&tmp, b"half an ind").expect("partial write");
+    assert_still_readable();
+
+    // The next write of the index fails: a directory is where its temporary file goes.
+    fs::remove_file(&tmp).expect("remove");
+    fs::create_dir(&tmp).expect("block");
+    let next = save_with(dir.path(), "w1", &Mode::Baseline, &one_high(), &defaults());
+    assert!(next.expect_err("not saved").contains("Could not write"));
+    assert_still_readable();
 }
 
 // ------------------------------------------------------------------- A2 unreadable history

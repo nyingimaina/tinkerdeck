@@ -1,4 +1,4 @@
-import { memo, useMemo, useRef } from "react";
+import { memo, useMemo, useRef, type ReactNode } from "react";
 import type { Area, AreaCounts, AreaRules, Severity } from "../../api/quality";
 import { AREAS } from "./chartStyle";
 import { areaRating, severityText, type Selection } from "./reportModel";
@@ -13,13 +13,20 @@ interface Props {
   partly: boolean;
   /** Without it the cards only show. */
   onSelect?: (selection: Selection) => void;
+  /** Names the list of cards. */
+  label?: string;
+  /** Added to each card's name, to tell these cards from another set on the same screen. */
+  cardName?: string;
+  /** More to say on an area's card. */
+  detail?: (area: Area) => ReactNode;
 }
 
 /**
  * Security, Health and Efficiency, each with its rating in words, its numbers and one bar (R5, R6).
  * An area that was not measured shows no number that could pass for a result.
  */
-export const AreaCards = memo(function AreaCards({ byArea, rulesByArea, partly, onSelect }: Props) {
+export const AreaCards = memo(function AreaCards(props: Props) {
+  const { byArea, rulesByArea, partly, onSelect, label: listName = "Areas", cardName, detail } = props;
   // Stable handlers, so a parent re-render does not redraw the memoized bars.
   const latest = useRef({ byArea, onSelect });
   latest.current = { byArea, onSelect };
@@ -35,14 +42,14 @@ export const AreaCards = memo(function AreaCards({ byArea, rulesByArea, partly, 
 
   return (
     <div className={styles.stack}>
-      <ul className={styles.areas} aria-label="Areas">
+      <ul className={styles.areas} aria-label={listName}>
         {AREAS.map(({ value, label }) => {
           const ruleCount = rulesByArea?.[value] ?? 0;
           const counts = byArea && ruleCount > 0 ? byArea[value] : null;
           const { verdict, word } = areaRating(counts, ruleCount, partly);
           const found = counts !== null && counts.high + counts.medium + counts.low > 0;
           return (
-            <li key={value} className={`${styles.card} ${styles.areaCard} ${verdict ? styles[verdict] : ""}`} aria-label={label}>
+            <li key={value} className={`${styles.card} ${styles.areaCard} ${verdict ? styles[verdict] : ""}`} aria-label={cardName ? `${label} ${cardName}` : label}>
               <h3 className={styles.heading}>{label}</h3>
               <p className={styles.areaWord}>{word}</p>
               {counts && (!found || !onSelect) && <p>{severityText(counts)}</p>}
@@ -57,6 +64,7 @@ export const AreaCards = memo(function AreaCards({ byArea, rulesByArea, partly, 
                   <span className={styles.hint}>No findings</span>
                 </>
               )}
+              {detail?.(value)}
             </li>
           );
         })}

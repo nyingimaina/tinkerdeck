@@ -48,6 +48,18 @@ describe("area cards", () => {
     for (const name of ["Security", "Health", "Efficiency"]) expect(card(name).textContent).toBe(`${name}Not measured`);
   });
 
+  it("R9: the list and its cards are named Areas and by area unless told otherwise, and can carry more", () => {
+    const { rerender } = render(<AreaCards byArea={byArea} rulesByArea={rules} partly={false} />);
+    expect(screen.getByRole("list", { name: "Areas" })).toBeInTheDocument();
+    expect(card("Security")).toBeInTheDocument();
+    const detail = (area: string) => <p>About {area}</p>;
+    rerender(
+      <AreaCards byArea={byArea} rulesByArea={rules} partly={false} label="Overview" cardName="overview" detail={detail} />,
+    );
+    expect(screen.getByRole("list", { name: "Overview" })).toBeInTheDocument();
+    expect(card("Health overview")).toHaveTextContent("About health");
+  });
+
   it("R5: choosing an area's severity asks for that area's findings and their whole count", () => {
     const onSelect = vi.fn();
     render(<AreaCards byArea={byArea} rulesByArea={rules} partly={false} onSelect={onSelect} />);

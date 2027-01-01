@@ -14,6 +14,7 @@ pub mod history;
 pub mod history_commands;
 pub mod range;
 pub mod report;
+pub mod rule_changes;
 pub mod rules;
 pub mod sorting;
 pub mod stack;
@@ -119,6 +120,10 @@ pub struct CheckResult {
     pub rules_by_area: AreaRules,
     /// What kinds of change a check includes, shown beside the run controls.
     pub included: String,
+    /// Why this check could not be saved to history; absent when it was (R11). Set only after the
+    /// report is written, so it is never saved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub not_saved: Option<String>,
 }
 
 impl CheckResult {
@@ -140,6 +145,7 @@ impl CheckResult {
             by_area: AreaCounts::default(),
             rules_by_area: AreaRules::default(),
             included: range::INCLUDED.into(),
+            not_saved: None,
         }
     }
 }

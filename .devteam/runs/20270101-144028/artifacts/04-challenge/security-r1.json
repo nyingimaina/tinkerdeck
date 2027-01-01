@@ -1,0 +1,13 @@
+{
+  "findings": [
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src-tauri/src/features/quality/history.rs",
+      "line": 225,
+      "evidence": "record() writes reports/<uuid>.json (line 208) before index.json (line 225). If the index write fails, `?` returns early, the new report is not removed, and drop_old_reports (line 226) does not run. While index.json stays unwritable (for example read-only or held open by another program), each finished check leaves one more report on disk.",
+      "description": "Repeated failed saves, which R11 now reports to the developer, accumulate orphaned report files with no limit until a later save succeeds and clears them. Remove the just-written report when the index write fails. This code predates this revision, and nothing is exposed or overwritten."
+    }
+  ],
+  "verifications": []
+}

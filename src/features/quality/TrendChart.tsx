@@ -7,6 +7,14 @@ import { missedText, type ChartRow } from "./trendModel";
 import styles from "./Quality.module.css";
 
 const HEIGHT = 220;
+/** Room above the plot for rule-change marks, clear of the partly checked diamond below. */
+const FLAG_BAND = 56;
+const FLAG_Y = 22;
+
+/** A flag: told apart from the severity and partly checked marks by shape, not colour. */
+const Flag = ({ x, y }: { x: number; y: number }) => (
+  <path d={`M${x - 5} ${y + 10}V${y - 10}L${x + 9} ${y - 5}L${x - 5} ${y}`} fill="none" stroke="var(--text)" strokeWidth={2} />
+);
 
 /** Each severity differs by dash and marker shape, so colour is never the only cue. */
 const LOOK: Record<Severity, { dash?: string; shape: "circle" | "square" | "triangle"; words: string }> = {
@@ -37,6 +45,31 @@ interface Props {
 export const TrendChart = memo(function TrendChart({ title, rows }: Props) {
   const [told, setTold] = useState<string | null>(null);
 
+  const marked = rows.some((row) => row.flag !== null);
+
+  // At a fixed height, so it also shows where the area has no values (all its rules removed).
+  const flagDot = ({ cx, index, payload }: DotProps) => {
+    if (cx == null || !payload?.changes) return <g key={`none-${index}`} />;
+    const words = `Rules changed, ${savedTime(payload.time)}. ${payload.changes}`;
+    const tell = () => setTold(words);
+    return (
+      <g
+        key={`flag-${payload.id}`}
+        className={styles.mark}
+        role="button"
+        tabIndex={0}
+        aria-label={words}
+        onFocus={tell}
+        onMouseEnter={tell}
+        onClick={tell}
+      >
+        <title>{words}</title>
+        <circle cx={cx} cy={FLAG_Y} r={22} fill="transparent" />
+        <Flag x={cx} y={FLAG_Y} />
+      </g>
+    );
+  };
+
   const partlyDot = ({ cx, cy, index, payload }: DotProps) => {
     if (cx == null || cy == null || payload?.partly == null) return <g key={`none-${index}`} />;
     const words = `Partly checked, ${savedTime(payload.time)}. ${missedText(payload.missed)}`;
@@ -44,7 +77,7 @@ export const TrendChart = memo(function TrendChart({ title, rows }: Props) {
     return (
       <g
         key={`partly-${payload.id}`}
-        className={styles.partly}
+        className={styles.mark}
         role="button"
         tabIndex={0}
         aria-label={words}
@@ -64,7 +97,7 @@ export const TrendChart = memo(function TrendChart({ title, rows }: Props) {
     <figure className={`${styles.stack} ${styles.chart}`} aria-label={`${title} trend`}>
       <figcaption className={styles.heading}>{title}</figcaption>
       <ResponsiveContainer width="100%" height={HEIGHT} initialDimension={{ width: 320, height: HEIGHT }}>
-        <LineChart data={rows} margin={{ top: 12, right: 16, bottom: 0, left: 0 }} accessibilityLayer={false}>
+        <LineChart data={rows} margin={{ top: marked ? FLAG_BAND : 12, right: 16, bottom: 0, left: 0 }} accessibilityLayer={false}>
           <CartesianGrid stroke="var(--border)" vertical={false} />
           {/* Keyed by check, so two checks of one day stay two points. */}
           <XAxis
@@ -104,6 +137,14 @@ export const TrendChart = memo(function TrendChart({ title, rows }: Props) {
             />
           ))}
           <Line
+            dataKey="flag"
+            stroke="none"
+            tooltipType="none"
+            activeDot={false}
+            isAnimationActive={false}
+            dot={flagDot}
+          />
+          <Line
             dataKey="partly"
             stroke="none"
             tooltipType="none"
@@ -123,6 +164,12 @@ export const TrendChart = memo(function TrendChart({ title, rows }: Props) {
           </li>
         ))}
         <li>◇ Partly checked</li>
+        <li>
+          <svg width="18" height="24" aria-hidden="true">
+            <Flag x={7} y={12} />
+          </svg>
+          Rules changed
+        </li>
       </ul>
       {told && <p role="status">{told}</p>}
     </figure>

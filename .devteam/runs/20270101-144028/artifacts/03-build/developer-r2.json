@@ -1,0 +1,31 @@
+{
+  "summary": "Fixed QA-1: added r11_an_interrupted_save_leaves_the_previously_saved_history_readable to src-tauri/tests/quality_history.rs. It saves a check, then leaves a partial index.json.tmp, then puts a directory there so the next index write fails. Both times index.json is unchanged and page and overview still read the saved entry. No source code changed. cargo test --test quality_history (21 passed), the rustfmt check and clippy with -D warnings pass.",
+  "tests": [
+    { "name": "r9_the_overview_compares_the_two_newest_whole_checks_that_count", "file": "src-tauri/tests/quality_history.rs", "requirements": ["R9"] },
+    { "name": "r9_a_newer_stopped_or_failed_whole_check_is_not_counted_and_says_so", "file": "src-tauri/tests/quality_history.rs", "requirements": ["R9"] },
+    { "name": "r9_rules_that_differ_are_said_for_the_areas_they_belong_to", "file": "src-tauri/tests/quality_history.rs", "requirements": ["R9"] },
+    { "name": "r9_r11_a_damaged_history_gives_no_overview_and_stays_as_it_is", "file": "src-tauri/tests/quality_history.rs", "requirements": ["R9", "R11"] },
+    { "name": "R9 calls its command with the core's argument names (historyOverview)", "file": "src/api/quality.test.ts", "requirements": ["R9"] },
+    { "name": "R9: the list and its cards are named Areas and by area unless told otherwise, and can carry more", "file": "src/features/quality/AreaCards.test.tsx", "requirements": ["R9"] },
+    { "name": "R9: the change is in the total of all severities since the check before", "file": "src/features/quality/overviewModel.test.ts", "requirements": ["R9"] },
+    { "name": "R9: with no earlier measure there is nothing to compare, and an area not measured says no change", "file": "src/features/quality/overviewModel.test.ts", "requirements": ["R9"] },
+    { "name": "R9: differing rules or a partly checked check of either side are said beside the change", "file": "src/features/quality/overviewModel.test.ts", "requirements": ["R9"] },
+    { "name": "R9: the age is in the largest unit it fills, with the number of rules", "file": "src/features/quality/overviewModel.test.ts", "requirements": ["R9"] },
+    { "name": "R9: each card shows rating, counts, change, rules, age and what the area means", "file": "src/features/quality/Overview.test.tsx", "requirements": ["R9"] },
+    { "name": "R9: cautions sit on the card they belong to, and uncounted findings and checks are said", "file": "src/features/quality/Overview.test.tsx", "requirements": ["R9"] },
+    { "name": "R9: with no check that counts the cards are Not measured and say how to measure", "file": "src/features/quality/Overview.test.tsx", "requirements": ["R9"] },
+    { "name": "R11: a history that cannot be read is said, with no cards, and can be tried again", "file": "src/features/quality/Overview.test.tsx", "requirements": ["R11"] },
+    { "name": "R9: a check that finishes updates the cards without reopening, and nothing is read while hidden", "file": "src/features/quality/Overview.test.tsx", "requirements": ["R9"] },
+    { "name": "r10_a_trend_point_carries_the_changes_since_the_point_before", "file": "src-tauri/tests/quality_history.rs", "requirements": ["R10"] },
+    { "name": "r10_the_same_rules_in_another_order_or_case_are_no_change", "file": "src-tauri/tests/quality_rule_changes.rs", "requirements": ["R10"] },
+    { "name": "r10_each_change_is_listed_for_the_area_it_affects", "file": "src-tauri/tests/quality_rule_changes.rs", "requirements": ["R10"] },
+    { "name": "r10_a_long_list_of_changes_names_some_and_counts_the_rest", "file": "src-tauri/tests/quality_rule_changes.rs", "requirements": ["R10"] },
+    { "name": "R10: only the graph of an area whose rules changed has a mark, which lists the changes", "file": "src/features/quality/TrendsView.test.tsx", "requirements": ["R10"] },
+    { "name": "A2: the table names the area and rules of each marked check and is empty for the others", "file": "src/features/quality/TrendsView.test.tsx", "requirements": ["A2"] },
+    { "name": "r11_a_check_over_a_damaged_history_says_it_was_not_saved_and_leaves_it_alone", "file": "src-tauri/tests/quality.rs", "requirements": ["R11"] },
+    { "name": "R11: a check that could not be saved still shows its report, and says it was not saved", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R11"] },
+    { "name": "R11, A1: an unsaved result survives a tab closed during or after its run, until the next check", "file": "src/features/quality/QualityTab.test.tsx", "requirements": ["R11", "A1"] },
+    { "name": "r11_an_interrupted_save_leaves_the_previously_saved_history_readable", "file": "src-tauri/tests/quality_history.rs", "requirements": ["R11"] }
+  ],
+  "kickbacks": []
+}

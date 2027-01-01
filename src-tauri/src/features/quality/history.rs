@@ -8,6 +8,7 @@ use super::areas::{tally, Area, AreaCounts, AreaRules};
 use super::findings::Counts;
 use super::range::Mode;
 use super::report::{self, Verdict};
+use super::rule_changes::{diff, AreaChanges};
 use super::rules::{Rule, Severity};
 use super::{CheckResult, RunFacts};
 use crate::logger;
@@ -147,6 +148,29 @@ pub struct TrendPoint {
     pub health: Option<Counts>,
     pub efficiency: Option<Counts>,
     pub unsorted: Counts,
+    /// How the rules differ from those of the point before; empty for the first (R10).
+    pub changes: AreaChanges,
+}
+
+/// Which areas' rules are not the same in the two checks the overview compares.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct AreasDiffer {
+    pub security: bool,
+    pub health: bool,
+    pub efficiency: bool,
+}
+
+/// What the overview cards are drawn from (R9).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Overview {
+    /// The newest check that counts: of the whole project, neither stopped nor with a failed part.
+    pub latest: Option<HistoryEntry>,
+    /// The one that counts before it.
+    pub previous: Option<HistoryEntry>,
+    /// Whether a whole-project check newer than `latest` does not count.
+    pub newer_not_counted: bool,
+    pub rules_differ: AreasDiffer,
 }
 
 /// A check that has ended, as it is to be saved.
@@ -295,8 +319,55 @@ pub fn report(
     })
 }
 
-/// The points of the graphs, oldest first: whole-project checks that were neither stopped nor had a
-/// failed or unrun part.
+/// The latest check that counts and the one before it, from the index alone (R9).
+pub fn overview(dir: &Path, known_ids: &[String], workspace_id: &str) -> Result<Overview, String> {
+    let _guard = HISTORY_LOCK.lock();
+    let index = open(dir, known_ids, workspace_id)?.1;
+    let mut counted = index.entries.iter().filter(|e| qualifies(&e.summary));
+    let latest = counted.next();
+    let previous = counted.next();
+    let newer_not_counted = index
+        .entries
+        .iter()
+        .map(|e| &e.summary)
+        .take_while(|s| !qualifies(s))
+        .any(|s| s.mode == CheckKind::Baseline);
+    let rules_differ = match (latest, previous) {
+        (Some(latest), Some(previous)) => {
+            let changes = changes_between(&index, previous.rule_set, latest.rule_set);
+            AreasDiffer {
+                security: !changes.security.is_empty(),
+                health: !changes.health.is_empty(),
+                efficiency: !changes.efficiency.is_empty(),
+            }
+        }
+        _ => AreasDiffer::default(),
+    };
+    Ok(Overview {
+        latest: latest.map(|stored| entry_of(&index, stored)),
+        previous: previous.map(|stored| entry_of(&index, stored)),
+        newer_not_counted,
+        rules_differ,
+    })
+}
+
+/// Whether a check is compared with others: of the whole project, neither stopped nor with a failed
+/// or unrun part.
+fn qualifies(summary: &Summary) -> bool {
+    summary.mode == CheckKind::Baseline && !summary.stopped && !summary.failed
+}
+
+/// How the rules of one saved set differ from another's. A set is saved once, so the same key means
+/// the same rules.
+fn changes_between(index: &Index, before: u32, after: u32) -> AreaChanges {
+    if before == after {
+        return AreaChanges::default();
+    }
+    let rules = |set| index.rule_sets.get(&set).map_or(&[][..], Vec::as_slice);
+    diff(rules(before), rules(after))
+}
+
+/// The points of the graphs, oldest first: the checks that count, as for the overview.
 pub fn trends(
     dir: &Path,
     known_ids: &[String],
@@ -304,17 +375,19 @@ pub fn trends(
 ) -> Result<Vec<TrendPoint>, String> {
     let _guard = HISTORY_LOCK.lock();
     let index = open(dir, known_ids, workspace_id)?.1;
+    let mut before = None;
     Ok(index
         .entries
         .iter()
         .rev()
-        .filter(|e| {
-            let s = &e.summary;
-            s.mode == CheckKind::Baseline && !s.stopped && !s.failed
-        })
+        .filter(|e| qualifies(&e.summary))
         .map(|stored| {
             let rules = rules_by_area(&index, stored.rule_set);
             let s = &stored.summary;
+            let changes = before
+                .replace(stored.rule_set)
+                .map(|set| changes_between(&index, set, stored.rule_set))
+                .unwrap_or_default();
             let had = |count: u32, counts: Counts| (count > 0).then_some(counts);
             TrendPoint {
                 id: s.id.clone(),
@@ -325,6 +398,7 @@ pub fn trends(
                 health: had(rules.health, s.by_area.health),
                 efficiency: had(rules.efficiency, s.by_area.efficiency),
                 unsorted: s.by_area.unsorted,
+                changes,
             }
         })
         .collect())

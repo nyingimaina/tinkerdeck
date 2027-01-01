@@ -16,6 +16,7 @@ const { quality, tauri, progress } = vi.hoisted(() => ({
     sortRules: vi.fn(),
     historyPage: vi.fn(),
     historyReport: vi.fn(),
+    historyOverview: vi.fn(),
   },
   tauri: { gitLog: vi.fn(), hakiriCancelGenerate: vi.fn() },
 }));
@@ -83,6 +84,12 @@ beforeEach(() => {
   quality.setDefaultEnabled.mockResolvedValue(RULES);
   quality.runCheck.mockResolvedValue(result({}));
   quality.historyPage.mockResolvedValue({ entries: [], page: 1, pages: 1, total: 0 });
+  quality.historyOverview.mockResolvedValue({
+    latest: null,
+    previous: null,
+    newerNotCounted: false,
+    rulesDiffer: { security: false, health: false, efficiency: false },
+  });
   tauri.gitLog.mockResolvedValue([{ hash: "abc123", short: "abc", subject: "first" }]);
   tauri.hakiriCancelGenerate.mockResolvedValue(undefined);
 });
@@ -210,6 +217,56 @@ describe("quality tab: running a check", () => {
     await act(async () => finish(result({ status: "nothing", message: "Old answer." })));
     await open();
     expect(screen.queryByText("Old answer.")).not.toBeInTheDocument();
+  });
+
+  // A task is listed only once it has run a while, so each run here is held until then.
+  const slowCheck = () => {
+    let finish: (value: CheckResult) => void = () => {};
+    quality.runCheck.mockReturnValue(new Promise<CheckResult>((resolve) => (finish = resolve)));
+    return async (value: CheckResult) => {
+      await act(() => new Promise<void>((resolve) => setTimeout(resolve, TASK_SHOW_DELAY_MS + 50)));
+      await act(async () => finish(value));
+    };
+  };
+  const NOT_SAVED_TASK = [{ key: "quality:w", state: "failed", text: "The check finished but was not saved." }];
+
+  it("R11: a check that could not be saved still shows its report, and says it was not saved", async () => {
+    const finish = slowCheck();
+    await open();
+    fireEvent.click(button("Run check"));
+    await finish(result({ baseline: true, notSaved: "The history file is damaged." }));
+    expect(await screen.findByText("baseline: whole files")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "This check was not saved to history: The history file is damaged.",
+    );
+    expect(taskRegistry.getSnapshot()).toMatchObject(NOT_SAVED_TASK);
+  });
+
+  it("R11, A1: an unsaved result survives a tab closed during or after its run, until the next check", async () => {
+    const finish = slowCheck();
+    const first = render(<QualityTab workspaceId="w" workspaceName="Shop" />);
+    await waitFor(() => expect(button("Run check")).toBeEnabled());
+    fireEvent.click(button("Run check"));
+    first.unmount();
+    await finish(result({ baseline: true, notSaved: "Disk full." }));
+    expect(taskRegistry.getSnapshot()).toMatchObject(NOT_SAVED_TASK);
+
+    // Opened and closed again: releasing the tab does not drop it either.
+    for (let visit = 0; visit < 2; visit++) {
+      const view = render(<QualityTab workspaceId="w" workspaceName="Shop" />);
+      expect(await screen.findByText("baseline: whole files")).toBeInTheDocument();
+      expect(screen.getByRole("alert")).toHaveTextContent("not saved to history: Disk full.");
+      view.unmount();
+    }
+
+    quality.runCheck.mockResolvedValue(result({ status: "nothing", message: "Nothing to check." }));
+    const next = render(<QualityTab workspaceId="w" workspaceName="Shop" />);
+    await waitFor(() => expect(button("Run check")).toBeEnabled());
+    await act(async () => void fireEvent.click(button("Run check")));
+    next.unmount();
+    await open();
+    expect(screen.queryByText("Nothing to check.")).not.toBeInTheDocument();
+    expect(screen.queryByText(/not saved to history/)).not.toBeInTheDocument();
   });
 
   it("R11: the baseline is a third mode that only Run check starts", async () => {

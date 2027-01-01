@@ -1,0 +1,99 @@
+{
+  "summary": "R9 to R11 extend the saved history that is already built. No new dependency, permission, CSP change, storage format or migration.\n\nR9 (overview). A new read command quality_history_overview(workspaceId) returns, from index.json only: { latest: HistoryEntry|null, previous: HistoryEntry|null, newerNotCounted: boolean, rulesDiffer: { security, health, efficiency: boolean } }. latest and previous are the two newest entries that qualify (whole project, not stopped, not failed), using the same predicate history::trends uses (extract it as one function). newerNotCounted is true when a whole-project entry newer than latest does not qualify, also when latest is null. The window shows it in Overview.tsx at the top of the Check view, above the run controls, and outside the availability condition so a non-git or empty workspace still sees its history. It reads with useSavedRead (kind 'history-overview'), so it updates after a check without reopening the tab and reads nothing while hidden. An uncommitted or since check leaves it unchanged by construction. It reuses AreaCards (lazy import, keeping recharts out of static imports) with three new optional props: a list label ('Overview'), a card name suffix (items named 'Security overview' and so on, so they do not clash with the report's cards below) and a per-area detail node. Rating, severity counts, bar, 'Not measured' and the 'findings from rules with no area' line come from AreaCards and areaRating as they are; without the new props AreaCards renders exactly as today.\n\nOverview states: loading; could not be read (ReadProblem with Try again, and no cards); no qualifying check (three 'Not measured' cards, each saying to choose 'Whole project (baseline)' and press Run check); with a check (cards). Heading says these describe the code at the latest whole-project check, with its date. Each card detail: the change line, 'Checked 3 days ago against 2 rules' (own helper over Intl.RelativeTimeFormat('en'); '1 rule'; 'just now' under a minute; computed on render, no timer; the exact date is beside it via savedTime), and one fixed sentence per area. Change line: total of high+medium+low in latest minus previous: '3 fewer', '2 more', 'No change'; 'No earlier check to compare with' when previous is null or had no rules in that area; nothing when the area is Not measured now. Beside a change, say when rulesDiffer[area] is true and when latest or previous was partly checked. When newerNotCounted, one line says a newer whole-project check was stopped or had parts fail and is not counted.\n\nR10 (rule-change marks). New pure module rule_changes.rs: diff(before: &[RuleRef], after: &[RuleRef]) -> AreaChanges { security, health, efficiency: ChangeList { items: [{ rule, what: added|removed|movedIn|movedOut|severity, from, to }], more } }. Ids compare without case. A move puts movedOut in the old area and movedIn in the new one; rules with no area appear on no graph. Saved rule sets hold only rules in force, so 'switched on' reads as added and 'switched off' as removed; the words say 'added or switched on' and 'removed or switched off'. Wording and check text are not in RuleRef, so changing them adds no mark. history::trends adds `changes` to each TrendPoint against the previous plotted point (empty for the first; diff is only run when the rule-set keys differ). history::overview uses the same diff for rulesDiffer. TrendChart draws one mark per changed point: a flag shape (not colour) in a band above the plot, with a 44px hit area, focusable, aria-label and title starting 'Rules changed' and listing the rules, reusing the existing `told` status line; a legend entry says 'Rules changed'. It sits at a fixed height, so it also shows where the area has no values (all its rules removed) and does not cover the partly checked diamond. The values table gets a 'Rules changed' column (A2).\n\nR11 (failures are told). Reading already works: read_index rejects a damaged or other-version index, record() returns before writing anything, atomic::replace writes the index whole or not at all, and history and trends show ReadProblem; the overview does the same. Damage is per workspace folder. The gap is a failed save, which check_and_record only logs. CheckResult gains not_saved: Option<String> (#[serde(default, skip_serializing_if = \"Option::is_none\")], TS notSaved?: string), set from record's error; the log line stays. It is set after the report is serialised, so it is never stored. Outcome shows it as an alert above the report ('This check was not saved to history: ...'). checkRuns ends the task as failed with 'The check finished but was not saved' so it is told even with the tab closed, and does not drop such a run when no tab holds it (A1): at most one per workspace, replaced by the next run.\n\nScale and cost: history is capped at 1,000 entries and 100 reports. The overview reads only the index, does one linear scan and returns at most two entries. Trend changes are computed only where consecutive rule sets differ, and each area's list is capped at 10 named rules plus a count, so the payload stays bounded. Charts stay in the existing 50-point window. No new timer, listener, cache or startup work. The overview adds one index read when the Check view is shown and one after each saved check.\n\nExisting files changed, by purpose: history.rs (overview(), one shared qualifies predicate, TrendPoint.changes); history_commands.rs (the thin quality_history_overview command, TAU-003); mod.rs (declare rule_changes, CheckResult.not_saved); commands.rs (check_and_record sets not_saved); lib.rs (register the command); src/api/quality.ts (Overview, RuleChange, ChangeList and AreaChanges types, TrendPoint.changes, CheckResult.notSaved, qualityApi.historyOverview).\n\nTests (USR-004): existing Rust and window tests freeze today's behaviour; the exact-JSON test of CheckResult must keep passing unchanged. Existing tests that mock qualityApi (QualityTab*, HistoryView, SavedReport, App.quality*) need a historyOverview mock added, without weakening what they assert. The CheckResult built by hand in src-tauri/tests/quality_history.rs needs the new field. Add Rust tests for diff, overview, trend changes and not_saved (including a damaged index left byte for byte unchanged after a check), and window tests for Overview, overviewModel, the marks and the not-saved messages.",
+  "impact": {
+    "touches": [
+      "src-tauri/src/features/quality/history.rs",
+      "src-tauri/src/features/quality/history_commands.rs",
+      "src-tauri/src/features/quality/mod.rs",
+      "src-tauri/src/features/quality/commands.rs",
+      "src-tauri/src/lib.rs",
+      "src/api/quality.ts",
+      "src/features/quality/QualityTab.tsx",
+      "src/features/quality/AreaCards.tsx",
+      "src/features/quality/TrendsView.tsx",
+      "src/features/quality/TrendChart.tsx",
+      "src/features/quality/trendModel.ts",
+      "src/features/quality/Outcome.tsx",
+      "src/features/quality/checkRuns.ts",
+      "src/features/quality/Quality.module.css"
+    ],
+    "reuses": [
+      "history::open, read_index, entry_of, HistoryEntry and the trends qualifying filter",
+      "shared::atomic::replace (already used for the saved history)",
+      "history_commands::read helper (off the window's thread)",
+      "AreaCards, areaRating, severityText, SeverityBar, AREAS",
+      "useSavedRead, ReadProblem, useSavedCount",
+      "savedTime from SavedReport, the TrendChart marker and told-status pattern",
+      "jattac zest-button and responsive-table already in these views"
+    ],
+    "adds": [
+      "src-tauri/src/features/quality/rule_changes.rs",
+      "src/features/quality/Overview.tsx",
+      "src/features/quality/overviewModel.ts"
+    ]
+  },
+  "scope": [
+    "src-tauri/src/features/quality/rule_changes.rs",
+    "src-tauri/src/features/quality/history.rs",
+    "src-tauri/src/features/quality/history_commands.rs",
+    "src-tauri/src/features/quality/commands.rs",
+    "src-tauri/src/features/quality/mod.rs",
+    "src-tauri/src/lib.rs",
+    "src-tauri/tests/quality*.rs",
+    "src/api/quality.ts",
+    "src/api/quality.test.ts",
+    "src/features/quality/Overview.tsx",
+    "src/features/quality/overviewModel.ts",
+    "src/features/quality/AreaCards.tsx",
+    "src/features/quality/QualityTab.tsx",
+    "src/features/quality/TrendsView.tsx",
+    "src/features/quality/TrendChart.tsx",
+    "src/features/quality/trendModel.ts",
+    "src/features/quality/Outcome.tsx",
+    "src/features/quality/checkRuns.ts",
+    "src/features/quality/Quality.module.css",
+    "src/features/quality/*.test.ts",
+    "src/features/quality/*.test.tsx",
+    "src/App.quality*.test.tsx"
+  ],
+  "components": [
+    { "name": "OverviewQuery (history::overview, qualifies)", "path": "src-tauri/src/features/quality/history.rs", "requirements": ["R9", "R11"] },
+    { "name": "OverviewCommand (quality_history_overview)", "path": "src-tauri/src/features/quality/history_commands.rs", "requirements": ["R9", "R11"] },
+    { "name": "CommandRegistration", "path": "src-tauri/src/lib.rs", "requirements": ["R9"] },
+    { "name": "QualityApi types and historyOverview", "path": "src/api/quality.ts", "requirements": ["R9", "R10", "R11"] },
+    { "name": "Overview", "path": "src/features/quality/Overview.tsx", "requirements": ["R9", "R11"] },
+    { "name": "OverviewModel (change, age and area sentences)", "path": "src/features/quality/overviewModel.ts", "requirements": ["R9"] },
+    { "name": "AreaCards optional label, card name and detail", "path": "src/features/quality/AreaCards.tsx", "requirements": ["R9"] },
+    { "name": "QualityTab mounts the overview", "path": "src/features/quality/QualityTab.tsx", "requirements": ["R9"] },
+    { "name": "RuleChanges (diff per area)", "path": "src-tauri/src/features/quality/rule_changes.rs", "requirements": ["R9", "R10"] },
+    { "name": "TrendPoint changes", "path": "src-tauri/src/features/quality/history.rs", "requirements": ["R10"] },
+    { "name": "Rule change wording and chart rows", "path": "src/features/quality/trendModel.ts", "requirements": ["R10"] },
+    { "name": "TrendChart rule-change mark", "path": "src/features/quality/TrendChart.tsx", "requirements": ["R10"] },
+    { "name": "TrendsView rules-changed column", "path": "src/features/quality/TrendsView.tsx", "requirements": ["A2"] },
+    { "name": "Quality styles (overview and mark)", "path": "src/features/quality/Quality.module.css", "requirements": ["R9", "R10", "R11"] },
+    { "name": "CheckResult.not_saved and module declaration", "path": "src-tauri/src/features/quality/mod.rs", "requirements": ["R10", "R11"] },
+    { "name": "check_and_record reports a failed save", "path": "src-tauri/src/features/quality/commands.rs", "requirements": ["R11"] },
+    { "name": "Outcome not-saved alert", "path": "src/features/quality/Outcome.tsx", "requirements": ["R11"] },
+    { "name": "checkRuns not-saved task ending and retention", "path": "src/features/quality/checkRuns.ts", "requirements": ["R11", "A1"] }
+  ],
+  "additions": [
+    {
+      "id": "A1",
+      "title": "Keep an unsaved result until the next check",
+      "why": "If a check could not be saved, closing the Quality tab must not throw away the only copy of its report while the app is still open.",
+      "parent": "R11",
+      "kind": "behaviour",
+      "touches": ["ui"],
+      "acceptance": ["A check whose save failed while the Quality tab was closed shows its report and the not-saved message when the tab is opened again."]
+    },
+    {
+      "id": "A2",
+      "title": "Rule changes in the trend values table",
+      "why": "Someone using a phone, keyboard or screen reader can read which rules changed without pointing at a small mark.",
+      "parent": "R10",
+      "kind": "behaviour",
+      "touches": ["ui"],
+      "acceptance": ["The values table has a 'Rules changed' column that names the area and the rules for each marked check and is empty for the others."]
+    }
+  ]
+}

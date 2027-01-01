@@ -84,6 +84,8 @@ export interface CheckResult {
   /** How many rules of each area were in force. */
   rulesByArea: AreaRules;
   included: string;
+  /** Why this check could not be saved to history; absent when it was (R11). */
+  notSaved?: string;
 }
 
 export interface SortResult {
@@ -161,6 +163,37 @@ export interface TrendPoint {
   health: SeverityCounts | null;
   efficiency: SeverityCounts | null;
   unsorted: SeverityCounts;
+  /** Rule changes since the point before; empty for the first (R10). */
+  changes?: AreaChanges;
+}
+
+/** What happened to one rule, as one area sees it. */
+export interface RuleChange {
+  rule: string;
+  what: "added" | "removed" | "movedIn" | "movedOut" | "severity";
+  /** The severity before a severity change, or the area a moved rule came from. */
+  from: Severity | Area | null;
+  to: Severity | Area | null;
+}
+
+export interface ChangeList {
+  items: RuleChange[];
+  /** Changes left out of `items`. */
+  more: number;
+}
+
+export type AreaChanges = Record<Area, ChangeList>;
+
+/** What the overview cards are drawn from (R9). */
+export interface HistoryOverview {
+  /** The newest whole-project check that was neither stopped nor had a failed part. */
+  latest: HistoryEntry | null;
+  /** The one that counts before it. */
+  previous: HistoryEntry | null;
+  /** Whether a whole-project check newer than `latest` does not count. */
+  newerNotCounted: boolean;
+  /** Per area, whether the rules of `latest` and `previous` differ. */
+  rulesDiffer: Record<Area, boolean>;
 }
 
 export const qualityApi = {
@@ -183,4 +216,5 @@ export const qualityApi = {
   historyReport: (workspaceId: string, entryId: string) =>
     invoke<SavedReport>("quality_history_report", { workspaceId, entryId }),
   historyTrends: (workspaceId: string) => invoke<TrendPoint[]>("quality_history_trends", { workspaceId }),
+  historyOverview: (workspaceId: string) => invoke<HistoryOverview>("quality_history_overview", { workspaceId }),
 };

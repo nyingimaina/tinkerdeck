@@ -1,7 +1,7 @@
 //! Thin shells over [`history`] (R1-R4). The files are read off the window's thread.
 
 use super::commands::known_ids;
-use super::history::{self, HistoryPage, SavedReport, TrendPoint};
+use super::history::{self, HistoryPage, Overview, SavedReport, TrendPoint};
 use crate::commands::AppState;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -72,6 +72,17 @@ pub async fn quality_history_trends(
 ) -> Result<Vec<TrendPoint>, String> {
     read(&state, move |dir, known| {
         history::trends(&dir, &known, &workspace_id)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn quality_history_overview(
+    state: State<'_, Arc<AppState>>,
+    workspace_id: String,
+) -> Result<Overview, String> {
+    read(&state, move |dir, known| {
+        history::overview(&dir, &known, &workspace_id)
     })
     .await
 }

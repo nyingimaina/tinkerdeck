@@ -13,6 +13,7 @@ const { quality } = vi.hoisted(() => ({
     sortRules: vi.fn(),
     rules: vi.fn(),
     historyTrends: vi.fn(),
+    historyOverview: vi.fn(),
   },
 }));
 vi.mock("../../api/quality", () => ({ qualityApi: quality }));
@@ -90,6 +91,12 @@ beforeEach(() => {
   quality.starterRules.mockResolvedValue({ status: "notNeeded", message: null, rules: [], saved: false });
   quality.rules.mockResolvedValue({ notice: null, defaults: [], global: [], workspace: [], starterDone: true });
   quality.historyTrends.mockResolvedValue([]);
+  quality.historyOverview.mockResolvedValue({
+    latest: null,
+    previous: null,
+    newerNotCounted: false,
+    rulesDiffer: { security: false, health: false, efficiency: false },
+  });
 });
 
 describe("history", () => {

@@ -1,0 +1,37 @@
+{
+  "findings": [
+    {
+      "cites": "R9",
+      "severity": "advisory",
+      "file": "src/features/quality/Overview.tsx",
+      "line": 61,
+      "evidence": "The lead sentence always says 'at the latest whole-project check, <date>' when `latest` exists. With newerNotCounted true, the next paragraph says a newer whole-project check exists and is not counted. With a failed save (result.notSaved), or a whole-project check in which no batch succeeded (not saved, so no newer_not_counted), the date shown is also not that of the latest check.",
+      "description": "The overview can call an older check 'the latest'. Wording such as 'the latest whole-project check that counts' would be accurate. The date is shown, so the cards are not presented as the current code."
+    },
+    {
+      "cites": "R9",
+      "severity": "advisory",
+      "file": "src/features/quality/AreaCards.tsx",
+      "line": 75,
+      "evidence": "The overview reuses the line 'N findings come from rules with no area and count only in the whole rating.' The overview has no whole rating.",
+      "description": "On the overview, say that these findings are not counted on any card."
+    },
+    {
+      "cites": "R9",
+      "severity": "advisory",
+      "file": "src/features/quality/Overview.tsx",
+      "line": 36,
+      "evidence": "The 'press Run check' hint shows whenever latest is null. The overview is mounted outside the availability condition (QualityTab.tsx), so a non-git or no-code workspace shows it while no Run check button exists.",
+      "description": "The hint can point to a control that is not on the screen."
+    },
+    {
+      "cites": "USR-003",
+      "severity": "advisory",
+      "file": "src/api/quality.ts",
+      "line": 167,
+      "evidence": "`changes?: AreaChanges` is optional, but the Rust TrendPoint.changes (history.rs) is not an Option and has no skip_serializing_if, so the core always sends it.",
+      "description": "The TypeScript type does not exactly mirror the Rust struct. It was probably left optional so that existing fixtures compile."
+    }
+  ],
+  "verifications": []
+}

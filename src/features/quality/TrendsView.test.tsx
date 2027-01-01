@@ -151,6 +151,74 @@ describe("trends", () => {
     expect(await graph("Security")).toBeInTheDocument();
   });
 
+  const none = { items: [], more: 0 };
+  const changed = point(2, {
+    health: null,
+    changes: {
+      security: {
+        items: [
+          { rule: "no-injection", what: "added", from: null, to: null },
+          { rule: "mine", what: "added", from: null, to: null },
+          { rule: "old", what: "removed", from: null, to: null },
+          { rule: "hard", what: "severity", from: "low", to: "high" },
+        ],
+        more: 2,
+      },
+      health: {
+        items: [
+          { rule: "gone", what: "movedOut", from: "health", to: null },
+          { rule: "in", what: "movedIn", from: "security", to: "health" },
+        ],
+        more: 0,
+      },
+      efficiency: none,
+    },
+  });
+  const securityWords =
+    "Added or switched on: no-injection, mine. Removed or switched off: old. Severity changed: hard (Low to High). And 2 more.";
+  const healthWords = "Moved to no area: gone. Moved here from Security: in.";
+
+  it("R10: only the graph of an area whose rules changed has a mark, which lists the changes", async () => {
+    const same = { security: none, health: none, efficiency: none };
+    quality.historyTrends.mockResolvedValue([point(1, { changes: same }), changed, point(3, { changes: same })]);
+    render(view());
+
+    const security = await graph("Security");
+    const mark = within(security).getByRole("button", { name: /^Rules changed,/ });
+    expect(mark).toHaveAttribute("tabindex", "0");
+    expect(mark.getAttribute("aria-label")).toContain(securityWords);
+    fireEvent.focus(mark);
+    expect(within(security).getByRole("status")).toHaveTextContent(securityWords);
+    expect(within(security).getAllByRole("button")).toHaveLength(1);
+
+    // Its area has no values at this point, and it is still marked.
+    const health = await graph("Health");
+    const moved = within(health).getByRole("button", { name: /^Rules changed,/ });
+    fireEvent.mouseEnter(moved);
+    expect(within(health).getByRole("status")).toHaveTextContent(healthWords);
+
+    const efficiency = await graph("Efficiency");
+    expect(within(efficiency).queryByRole("button")).toBeNull();
+    // A flag and its words: not colour alone.
+    expect(within(efficiency).getByText("Rules changed")).toBeInTheDocument();
+  });
+
+  it("A2: the table names the area and rules of each marked check and is empty for the others", async () => {
+    quality.historyTrends.mockResolvedValue([point(1), changed]);
+    render(view());
+    await graph("Security");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show the values as a table" }));
+
+    const [head, first, second] = within(screen.getByRole("table")).getAllByRole("row");
+    const last = (row: HTMLElement, role: "columnheader" | "cell") => within(row).getAllByRole(role).slice(-1)[0];
+    expect(last(head, "columnheader")).toHaveTextContent("Rules changed");
+    expect(last(first, "cell")).toHaveTextContent(/^$/);
+    expect(last(second, "cell")).toHaveTextContent(
+      `Security: ${securityWords} Health: ${healthWords}`,
+    );
+  });
+
   it("R3: a hidden view reads nothing", () => {
     render(view(false));
 

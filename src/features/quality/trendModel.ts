@@ -1,8 +1,9 @@
-// What the trend graphs show: which points, their values and their words (R3, A3, A6). No React.
-import type { Area, SeverityCounts, TrendPoint } from "../../api/quality";
+// What the trend graphs show: which points, their values and their words (R3, R10, A2, A3, A6). No React.
+import type { Area, ChangeList, RuleChange, SeverityCounts, TrendPoint } from "../../api/quality";
+import { AREAS, SEVERITIES } from "./chartStyle";
 import { severityText } from "./reportModel";
 
-export { AREAS } from "./chartStyle";
+export { AREAS };
 
 /** Checks drawn at once (A6). */
 export const WINDOW = 50;
@@ -26,6 +27,53 @@ export interface ChartRow {
   /** Where the partly checked marker sits: at the highest value. Null for any other point. */
   partly: number | null;
   missed: string;
+  /** Which rules changed since the point before; empty when none did (R10). */
+  changes: string;
+  /** Gives the rule-change mark its place along the graph. Null for any other point. */
+  flag: 0 | null;
+}
+
+const NAMES = new Map<string, string>([...AREAS, ...SEVERITIES].map(({ value, label }) => [value, label]));
+const named = (value: string | null): string => (value && NAMES.get(value)) || "no area";
+
+function phrase({ what, from, to }: RuleChange): string {
+  switch (what) {
+    case "added":
+      return "Added or switched on";
+    case "removed":
+      return "Removed or switched off";
+    case "movedIn":
+      return `Moved here from ${named(from)}`;
+    case "movedOut":
+      return `Moved to ${named(to)}`;
+    case "severity":
+      return "Severity changed";
+  }
+}
+
+/** One area's rule changes as sentences, rules of one kind together; empty when there are none. */
+export function changeText(list: ChangeList | undefined): string {
+  if (!list?.items.length) return "";
+  const kinds = new Map<string, string[]>();
+  for (const change of list.items) {
+    const kind = phrase(change);
+    const rule =
+      change.what === "severity" ? `${change.rule} (${named(change.from)} to ${named(change.to)})` : change.rule;
+    const rules = kinds.get(kind);
+    if (rules) rules.push(rule);
+    else kinds.set(kind, [rule]);
+  }
+  const sentences = [...kinds].map(([kind, rules]) => `${kind}: ${rules.join(", ")}.`);
+  if (list.more > 0) sentences.push(`And ${list.more} more.`);
+  return sentences.join(" ");
+}
+
+/** The rule changes of one point for every area that has some (A2). */
+export function pointChanges(point: TrendPoint): string {
+  return AREAS.flatMap(({ value, label }) => {
+    const text = changeText(point.changes?.[value]);
+    return text ? [`${label}: ${text}`] : [];
+  }).join(" ");
 }
 
 /** What a partly checked run left out. */
@@ -34,6 +82,7 @@ export const missedText = (missed: string): string => `Not checked: ${missed || 
 export function chartRows(points: TrendPoint[], area: Area): ChartRow[] {
   return points.map((point) => {
     const counts = point[area];
+    const changes = changeText(point.changes?.[area]);
     return {
       id: point.id,
       time: point.finishedAt,
@@ -42,6 +91,8 @@ export function chartRows(points: TrendPoint[], area: Area): ChartRow[] {
       low: counts?.low ?? null,
       partly: point.partly && counts ? Math.max(counts.high, counts.medium, counts.low) : null,
       missed: point.missed,
+      changes,
+      flag: changes ? 0 : null,
     };
   });
 }

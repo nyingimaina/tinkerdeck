@@ -56,6 +56,7 @@ describe("R1/R2/R3/R4/R5 quality api", () => {
       { workspaceId: "w", entryId: "e1" },
     ],
     ["R3", () => qualityApi.historyTrends("w"), "quality_history_trends", { workspaceId: "w" }],
+    ["R9", () => qualityApi.historyOverview("w"), "quality_history_overview", { workspaceId: "w" }],
   ])("%s calls its command with the core's argument names", async (_id, call, command, args) => {
     await call();
     expect(invoke).toHaveBeenCalledWith(command, args);

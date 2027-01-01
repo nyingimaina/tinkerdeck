@@ -469,6 +469,7 @@ pub fn run() {
             features::quality::history_commands::quality_history_page,
             features::quality::history_commands::quality_history_report,
             features::quality::history_commands::quality_history_trends,
+            features::quality::history_commands::quality_history_overview,
             features::diagnostics::commands::editor_analyze,
             features::browser::commands::browser_open,
             features::browser::commands::browser_navigate,

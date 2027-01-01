@@ -327,7 +327,8 @@ pub async fn quality_availability(
 
 /// Run a check and save it to the workspace's history before handing it back (R1), so saving does
 /// not depend on any window. The configured ids are read after the check, so a workspace removed
-/// while it ran gets nothing saved. A history that cannot be written never changes the result.
+/// while it ran gets nothing saved. A history that cannot be written changes nothing the check
+/// found; the result only says that it was not saved (R11).
 pub fn check_and_record(
     args: &CheckArgs<'_>,
     config_dir: &Path,
@@ -335,7 +336,7 @@ pub fn check_and_record(
     known_ids: impl FnOnce() -> Vec<String>,
     progress: &dyn Fn(usize, usize),
 ) -> CheckResult {
-    let (result, facts) = run_check_recorded(args, progress);
+    let (mut result, facts) = run_check_recorded(args, progress);
     let finished = Finished {
         mode: args.mode,
         result: &result,
@@ -344,6 +345,7 @@ pub fn check_and_record(
     };
     if let Err(e) = history::record(config_dir, known_ids, workspace_id, &finished) {
         logger::log(&format!("quality history not saved: {e}"));
+        result.not_saved = Some(e);
     }
     result
 }

@@ -1,0 +1,21 @@
+{
+  "findings": [
+    {
+      "cites": "R11",
+      "severity": "blocking",
+      "file": "src-tauri/tests/quality_history.rs",
+      "line": 694,
+      "evidence": "R11 edge case 'A save interrupted by closing the app leaves the previously saved history readable' has no test: none of the R11 tests in the build report interrupts or fails a history write, and a search of src-tauri/tests found no test of shared::atomic. The behaviour rests on atomic::replace (history.rs:208 and :225); replacing the index write with a plain fs::write would not be noticed by any of these tests.",
+      "description": "Add a test naming R11 that saves a check, leaves what an interrupted save would leave (a partial index.json.tmp), or makes the next index write fail (a directory where index.json.tmp goes), then asserts that page/overview still read the previously saved entry and index.json is unchanged."
+    },
+    {
+      "cites": "R11",
+      "severity": "advisory",
+      "file": "src/features/quality/QualityTab.test.tsx",
+      "line": 233,
+      "evidence": "The edge case 'Damaged history in one workspace does not stop the developer using checks or rules' is proven for checks in the core (quality.rs r11_a_check_over_a_damaged_history_says_it_was_not_saved_and_leaves_it_alone), but no R11 test opens the tab with historyOverview rejecting and then runs a check or opens Rules.",
+      "description": "A window test with an unreadable history that presses Run check and opens Rules would guard against the tab hiding those controls."
+    }
+  ],
+  "verifications": []
+}

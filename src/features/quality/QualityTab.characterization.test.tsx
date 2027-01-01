@@ -12,6 +12,8 @@ const { quality } = vi.hoisted(() => ({
     sortRules: vi.fn(async () => ({ status: "notNeeded", message: null, sorted: 0 })),
     // Added with saved history (R1); an empty one leaves the view as it was.
     historyPage: vi.fn(async () => ({ entries: [], page: 1, pages: 1, total: 0 })),
+    // Added with the overview (R9); with no saved check it only shows unmeasured cards.
+    historyOverview: vi.fn(async () => ({ latest: null, previous: null, newerNotCounted: false, rulesDiffer: {} })),
   },
 }));
 vi.mock("../../api/quality", () => ({ qualityApi: quality }));

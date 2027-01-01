@@ -463,6 +463,35 @@ describe("quality tab: rule writing as a task", () => {
     expect(screen.getByText(said)).toBeInTheDocument();
   });
 
+  const stop = () => act(() => taskRegistry.getSnapshot()[0].cancel?.());
+
+  it("R5: Stop cancels the call, shows stopped only once it ends, and is asked again on the next open", async () => {
+    const view = await writing();
+    stop();
+    stop();
+    const id = quality.starterRules.mock.calls[0][1];
+    expect(tauri.hakiriCancelGenerate).toHaveBeenLastCalledWith(id);
+    // Not yet stopped: the work may still finish.
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "running", text: "Stopping…" }]);
+    expect(button("Run check")).toBeDisabled();
+    await act(async () => answer({ status: "cancelled", message: null, rules: [] }));
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "cancelled", cancel: null }]);
+    expect(button("Run check")).toBeEnabled();
+    view.unmount();
+    act(() => taskRegistry.reset());
+    await writing();
+    await waitFor(() => expect(quality.starterRules).toHaveBeenCalledTimes(2));
+  });
+
+  it("R5: a Stop that arrives too late shows the writing as finished", async () => {
+    tauri.hakiriCancelGenerate.mockRejectedValue("Already finished.");
+    await writing();
+    stop();
+    await act(async () => answer({ status: "generated", message: null, rules: [] }));
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "done" }]);
+    expect(screen.getByText(/Hakiri wrote starting rules/)).toBeInTheDocument();
+  });
+
   it("R1: closing the tab cancels the writing and leaves no task", async () => {
     const view = await writing();
     view.unmount();

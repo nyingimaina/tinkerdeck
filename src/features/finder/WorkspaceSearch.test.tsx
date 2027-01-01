@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FinderFind, FinderHit } from "../../api/explorer";
@@ -13,6 +13,8 @@ vi.mock("../../api/explorer", () => ({
 vi.mock("../../api/tauri", () => ({ errorText: (e: unknown) => String(e) }));
 
 import { explorerApi } from "../../api/explorer";
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
+import { TaskDialog } from "../tasks/TaskDialog";
 import { WorkspaceSearch } from "./WorkspaceSearch";
 
 const apps: AppDef[] = [
@@ -49,12 +51,77 @@ const renderSearch = (over: { allWorkspaces?: boolean; onOpen?: (p: string, l: n
     />,
   );
 
+const searchTask = () => taskRegistry.getSnapshot().find((t) => t.key === "finder:search");
+
+/** Type a term whose search stays running until the returned `resolve` is called. */
+async function startSearch() {
+  const running = deferred();
+  vi.mocked(explorerApi.find).mockReturnValueOnce(running.promise);
+  const view = renderSearch();
+  await userEvent.type(await screen.findByLabelText("Search workspace text"), "needle");
+  await waitFor(() => expect(explorerApi.find).toHaveBeenCalledTimes(1));
+  const id = vi.mocked(explorerApi.find).mock.calls[0][2];
+  return { running, view, id };
+}
+
 beforeEach(() => {
+  taskRegistry.reset();
   vi.mocked(explorerApi.find).mockReset().mockResolvedValue(reply([]));
   vi.mocked(explorerApi.cancel).mockReset().mockResolvedValue(undefined);
 });
 
+describe("stopping a workspace search", () => {
+  it("R5, A2: Stop in the progress dialog stops the search and the open panel says so", async () => {
+    render(<TaskDialog workspaces={[]} docked={false} />);
+    act(() => void taskRegistry.start({ key: "other", label: "Other work" }));
+    const { running, id } = await startSearch();
+
+    const stop = await screen.findByRole("button", { name: "Stop Searching files, App" }, { timeout: 3000 });
+    // Pressed twice: still no error, and one outcome.
+    await userEvent.click(stop);
+    await userEvent.click(stop);
+    expect(explorerApi.cancel).toHaveBeenCalledWith(id);
+    running.resolve({ ...reply([]), cancelled: true });
+
+    expect(await screen.findByText("Search stopped.")).toBeInTheDocument();
+    expect(screen.queryByText("No matches.")).toBeNull();
+    expect(screen.queryByText("Searching…")).toBeNull();
+    expect(screen.getByRole("dialog", { name: "Search workspace" })).toBeInTheDocument();
+    expect(searchTask()).toMatchObject({ state: "cancelled", cancel: null });
+    expect(taskRegistry.getSnapshot().find((t) => t.key === "other")).toMatchObject({ state: "running" });
+  });
+
+  it("R5: a Stop that arrives just as the search finishes shows the matches, not a stopped search", async () => {
+    const { running } = await startSearch();
+
+    act(() => searchTask()?.cancel?.());
+    running.resolve(reply([hit({ snippet: "ALREADY FOUND" })]));
+
+    expect(await screen.findByText("ALREADY FOUND")).toBeInTheDocument();
+    expect(screen.queryByText("Search stopped.")).toBeNull();
+    expect(searchTask()?.state ?? "done").toBe("done");
+  });
+
+  it("R5: closing the panel takes the search off the task list", async () => {
+    const { view } = await startSearch();
+    expect(searchTask()).toMatchObject({ state: "running" });
+
+    view.unmount();
+
+    expect(searchTask()).toBeUndefined();
+  });
+});
+
 describe("workspace search (R2, R3)", () => {
+  it("R2: a search that fails says why", async () => {
+    vi.mocked(explorerApi.find).mockRejectedValue("The folder is gone.");
+    renderSearch();
+
+    await userEvent.type(await screen.findByLabelText("Search workspace text"), "needle");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The folder is gone.");
+  });
+
   it("R2: a blank or whitespace term runs no search", async () => {
     renderSearch();
 

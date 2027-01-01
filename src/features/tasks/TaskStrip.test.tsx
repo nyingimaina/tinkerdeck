@@ -60,3 +60,67 @@ describe("task strip", () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe("task strip: signs of life", () => {
+  const rows = () => within(strip()).getAllByRole("listitem");
+  const sign = (row: HTMLElement) => row.querySelector('[class*="moving"]');
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+  it("R8: a single-batch task shows a moving sign and a counting time, a batched one its batch too", () => {
+    render(<TaskStrip workspaces={workspaces} />);
+    let batched: ReturnType<typeof taskRegistry.start> = null;
+    act(() => {
+      taskRegistry.start({ key: "a", label: "Git push" });
+      batched = taskRegistry.start({ key: "b", label: "Quality check" });
+    });
+    wait(3_000);
+    act(() => batched?.step(1, 4));
+    expect(sign(rows()[0])).not.toBeNull();
+    expect(rows()[0]).toHaveTextContent("AppGit push3s");
+    expect(rows()[1]).toHaveTextContent("batch 2 of 43s");
+    expect(sign(rows()[1])).not.toBeNull();
+    // The determinate bar is the row's only progress bar.
+    expect(within(rows()[1]).getAllByRole("progressbar")).toHaveLength(1);
+    wait(2_000);
+    expect(rows()[0]).toHaveTextContent("5s");
+  });
+
+  it("R8: the counting time and the sign are kept from screen readers", () => {
+    render(<TaskStrip workspaces={workspaces} />);
+    act(() => void taskRegistry.start({ key: "a", label: "Git push" }));
+    wait(2_000);
+    expect(within(strip()).getByText("2s")).toHaveAttribute("aria-hidden", "true");
+    expect(sign(rows()[0])).toHaveAttribute("aria-hidden", "true");
+  });
+
+  it("R8: a finished, failed or stopped task stops moving and stops counting", () => {
+    render(<TaskStrip workspaces={workspaces} />);
+    let tasks: ReturnType<typeof taskRegistry.start>[] = [];
+    act(() => {
+      tasks = ["a", "b", "c"].map((key) => taskRegistry.start({ key, label: key }));
+    });
+    wait(2_000);
+    act(() => {
+      tasks[0]?.done();
+      tasks[1]?.failed("No.");
+      tasks[2]?.cancelled();
+    });
+    wait(1_000);
+    for (const row of rows()) {
+      expect(sign(row)).toBeNull();
+      expect(within(row).getByText("2s")).toBeInTheDocument();
+    }
+  });
+
+  it("R8: a strip-only task is listed without Show progress, and does not stand in its way", () => {
+    render(<TaskStrip workspaces={workspaces} />);
+    act(() => void taskRegistry.start({ key: "s", label: "Checking code", stripOnly: true }));
+    show();
+    expect(rows()).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: "Show progress" })).toBeNull();
+    act(() => void taskRegistry.start({ key: "a", label: "Git push" }));
+    show();
+    act(() => taskRegistry.tuck(taskRegistry.getSnapshot()[1].id));
+    expect(screen.getByRole("button", { name: "Show progress" })).toBeInTheDocument();
+  });
+});

@@ -42,6 +42,8 @@ export function WorkspaceSearch({ apps, currentAppId, allWorkspaces, onToggleSco
       ? "Type a term to search the workspace."
       : data.loading
         ? "Searching…"
+        : data.stopped
+          ? "Search stopped."
         : rows.length === 0 && !data.truncated
           ? "No matches."
           : "";

@@ -34,6 +34,8 @@ export interface Task {
   tucked: boolean;
   /** A failed task whose time in the strip is over, kept for the dialog until dismissed. */
   expired: boolean;
+  /** Listed in the task strip only: never in the progress dialog. */
+  stripOnly: boolean;
 }
 
 export interface TaskSpec {
@@ -41,6 +43,7 @@ export interface TaskSpec {
   label: string;
   workspaceId?: string | null;
   cancel?: () => void;
+  stripOnly?: boolean;
 }
 
 /** How the code doing the work reports on its task. Calls after the task ended are ignored. */
@@ -82,10 +85,12 @@ function remove(id: string) {
 
 /** A task is worth showing: list it, and bring every running task back into the dialog (R4). */
 function reveal(id: string) {
+  // A strip-only task has nothing to show in the dialog, so what the user hid there stays hidden.
+  const reopens = !tasks.find((t) => t.id === id)?.stripOnly;
   publish(
     tasks.map((t) => {
       if (t.id === id) return { ...t, visible: true, tucked: false };
-      return t.tucked && t.state === "running" ? { ...t, tucked: false } : t;
+      return reopens && t.tucked && t.state === "running" ? { ...t, tucked: false } : t;
     }),
   );
 }
@@ -93,7 +98,7 @@ function reveal(id: string) {
 /** The strip's time for an ended task is over: a failure the dialog still lists is kept for it (R3). */
 function expire(id: string) {
   const task = tasks.find((t) => t.id === id);
-  if (task?.state !== "failed" || task.tucked) return remove(id);
+  if (task?.state !== "failed" || task.tucked || task.stripOnly) return remove(id);
   clearTimer(id);
   publish(tasks.map((t) => (t.id === id ? { ...t, expired: true } : t)));
 }
@@ -125,6 +130,12 @@ function end(id: string, state: TaskState, text: string | null) {
   timers.set(id, window.setTimeout(() => expire(id), AUTO_DISMISS_MS));
 }
 
+/** Take away the running task with this key, without an outcome; its handle is ignored from then on. */
+function drop(key: string) {
+  const task = tasks.find((t) => t.key === key && t.state === "running");
+  if (task) remove(task.id);
+}
+
 /** A handle on a new task, or null when one with this key is already running. */
 function start(spec: TaskSpec): TaskHandle | null {
   if (tasks.some((t) => t.key === spec.key && t.state === "running")) return null;
@@ -145,6 +156,7 @@ function start(spec: TaskSpec): TaskHandle | null {
     endedAt: null,
     tucked: false,
     expired: false,
+    stripOnly: spec.stripOnly ?? false,
   };
   timers.set(id, window.setTimeout(() => reveal(id), TASK_SHOW_DELAY_MS));
   publish([...tasks, task]);
@@ -182,6 +194,7 @@ function run<T>(spec: TaskSpec, work: (task: TaskHandle) => Promise<T>): Promise
 export const taskRegistry = {
   start,
   run,
+  drop,
   tuck,
   untuck,
   subscribe(listener: () => void) {

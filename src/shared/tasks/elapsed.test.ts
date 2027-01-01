@@ -21,4 +21,18 @@ describe("elapsed time", () => {
     view.unmount();
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it("R8: every view reads the same time, from one timer that stops with the last of them", () => {
+    const first = renderHook(() => useNow(true));
+    act(() => void vi.advanceTimersByTime(400));
+    const second = renderHook(() => useNow(true));
+    expect(vi.getTimerCount()).toBe(1);
+    expect(second.result.current).toBe(first.result.current);
+    act(() => void vi.advanceTimersByTime(600));
+    expect(second.result.current).toBe(first.result.current);
+    first.unmount();
+    expect(vi.getTimerCount()).toBe(1);
+    second.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

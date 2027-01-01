@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UpdateBanner, UpdateDialog, UpdateSettingsBlock } from "./UpdateUI";
 import { useUpdates } from "../../state/useUpdates";
 import type { UpdateInfo } from "../../state/model";
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
 
 const h = vi.hoisted(() => ({
   progressCb: null as null | ((p: { done: number; total: number }) => void),
@@ -126,6 +127,31 @@ describe("useUpdates", () => {
     expect(result.current.error).toContain("checksum");
     expect(result.current.phase).toBe("idle");
     expect(h.api.applyUpdate).not.toHaveBeenCalled();
+  });
+
+  it("R5: checking for and installing an update are tasks that offer no Stop", async () => {
+    taskRegistry.reset();
+    let downloaded!: (path: string) => void;
+    h.api.downloadUpdate.mockImplementation(() => new Promise<string>((r) => (downloaded = r)));
+    h.api.applyUpdate.mockReturnValue(new Promise(() => {}));
+    const { result } = setup({ autoCheck: false });
+
+    await act(async () => result.current.checkNow());
+    expect(taskRegistry.getSnapshot()).toEqual([]); // answered within a second: nothing was shown
+    await act(async () => void result.current.install());
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ label: "Downloading update", cancel: null, text: null }]);
+    await act(async () => downloaded("C:\\x.exe"));
+
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "running", cancel: null, text: "Installing update…" }]);
+    taskRegistry.reset();
+  });
+
+  it("an installer that will not start is reported", async () => {
+    h.api.applyUpdate.mockRejectedValue("The installer could not be started.");
+    const { result } = setup({ autoCheck: false });
+    await act(async () => result.current.install());
+    expect(result.current.error).toBe("The installer could not be started.");
+    expect(result.current.phase).toBe("idle");
   });
 });
 

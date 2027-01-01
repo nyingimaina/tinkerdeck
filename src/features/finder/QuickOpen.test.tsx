@@ -16,6 +16,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 import { open as osFileChooser, save as osSaveChooser } from "@tauri-apps/plugin-dialog";
 import { explorerApi } from "../../api/explorer";
 import { pickFolder } from "../../api/tauri";
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
 import { QuickOpen } from "./QuickOpen";
 import { RESULT_LIMIT } from "./rows";
 
@@ -52,6 +53,27 @@ beforeEach(() => {
 });
 
 describe("quick open (R1, R3)", () => {
+  it("R5, R6: listing files is a task with no Stop, dropped when the panel closes", async () => {
+    taskRegistry.reset();
+    vi.mocked(explorerApi.files).mockReturnValue(new Promise(() => {}));
+    const view = renderQuick();
+
+    await userEvent.type(await screen.findByLabelText("Search files"), "a");
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ label: "Listing files", state: "running", cancel: null }]);
+    view.unmount();
+
+    expect(taskRegistry.getSnapshot()).toEqual([]);
+  });
+
+  it("R1: a listing that fails says why", async () => {
+    vi.mocked(explorerApi.files).mockRejectedValue("The folder is gone.");
+    renderQuick();
+
+    await userEvent.type(await screen.findByLabelText("Search files"), "a");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("The folder is gone.");
+  });
+
   it("R1: a blank query shows a hint and lists no files", async () => {
     vi.mocked(explorerApi.files).mockResolvedValue(reply([{ root: "C:\\one", path: "C:\\one\\a.ts" }]));
     renderQuick();

@@ -47,6 +47,8 @@ export function FinderDialog({ label, onClose, children }: Props) {
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
+      // The progress dialog stacks itself above the backdrop while this is on the page.
+      data-finder=""
     >
       <div role="dialog" aria-modal="true" aria-label={label} className={styles.panel}>
         {children}

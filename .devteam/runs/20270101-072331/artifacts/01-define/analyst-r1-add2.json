@@ -1,0 +1,136 @@
+{
+  "summary": "This is revision 2 of 3 of a larger feature (R5 to R8). Lite Commander (Tinkerdeck) gets one app-wide floating progress dialog, fed by the existing list of long tasks, so that its single user can always tell that a long wait is still working and has not hung. The bottom task strip gains the same moving sign and elapsed time, and its Stop button is no longer covered by the round background-terminals button. In the same build the quality check gains a DRY rule, a rule judging code against a 2 GB server, and per-workspace rules for the common security exploits and developer mistakes of that workspace\u0027s stack.",
+  "requirements": [
+    {
+      "id": "R5",
+      "text": "Stop is offered in the dialog and the task strip only for work that can really be stopped: everything that has Stop today (including quality checks and asking Hakiri about a conflict), workspace search, and the writing of starting rules and stack rules.",
+      "acceptance": [
+        "Press Stop on rule writing: the task shows as stopped, no rules from the unfinished call are saved, and Run check becomes enabled",
+        "Press Stop on a quality check in the dialog: the check stops, the same as pressing Stop in the task strip",
+        "Git operations other than asking Hakiri about a conflict, and update installation, show no Stop"
+      ],
+      "rationale": "A Stop button that does nothing is worse than none, and the developer needs a way to free Run check sooner.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Pressing Stop twice, or just as the work finishes, causes no error and shows one truthful outcome",
+        "Stopping rule writing is not remembered: it runs again the next time the Quality tab is opened",
+        "Stopping one task leaves the others running"
+      ],
+      "pitfalls": [
+        "Showing a task as stopped while the work carries on and later saves its result"
+      ],
+      "rules": [
+        "TAU-012",
+        "PERF-001"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R6",
+      "text": "Every other long call the user starts (window) is added to the task list, so it appears in the dialog when it runs long: manual update check, download and install; theme search, local scan and reading or fetching a theme; Hakiri status and model loading in settings; file and folder create, rename, move and delete; workspace and command detection; workspace search; and rules editor loads and saves.",
+      "acceptance": [
+        "Each listed kind of work, when it takes more than about 1 second, appears in the dialog with a plain label naming it, and disappears as running when it ends",
+        "Quality checks, commit messages, all changing Git actions (including those started from Git dialogs) and asking Hakiri about a conflict appear in the same dialog",
+        "Any other call the builder finds that the user starts and then waits on (for example opening or saving a large file, listing a very large folder or file list, loading Git history, listing Docker containers) is added the same way",
+        "A listed call that fails is shown as failed with the same reason the screen shows today"
+      ],
+      "rationale": "The developer asked for all of these to move now, so that no long wait anywhere looks like a hang.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "The hourly update check stays out of the dialog and strip, while the same check started by the user appears",
+        "Typing further in workspace search replaces the earlier search task instead of piling up entries",
+        "Doing a second file operation while a first is still running is not silently dropped because of the task list",
+        "An update install that closes the app needs no finished message"
+      ],
+      "pitfalls": [
+        "Adding a call to the task list must not change whether it succeeds, what it does, whether it can run alongside other work, or the messages its own screen shows"
+      ],
+      "rules": [
+        "USR-003",
+        "USR-004",
+        "PERF-001"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R7",
+      "text": "The code analysis that runs after a file is saved is listed in the task strip only and never opens or appears in the progress dialog.",
+      "acceptance": [
+        "Save a file whose analysis takes more than about 1 second: it appears in the task strip with the moving sign and elapsed time",
+        "No dialog opens, and if the dialog is already open for other work the analysis is not listed in it"
+      ],
+      "rationale": "The user did not ask for this work, and the developer chose to keep it out of the way.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "Saving again while an analysis of the same file is still running still analyses the latest saved content and leaves one entry for that file",
+        "An analysis that fails or whose file is closed does not stay listed as running"
+      ],
+      "pitfalls": [
+        "Adding it to the list must not change how analysis results appear in the editor"
+      ],
+      "rules": [
+        "USR-004",
+        "PERF-001"
+      ],
+      "facts": []
+    },
+    {
+      "id": "R8",
+      "text": "Each running task in the bottom task strip shows an always-moving sign and its elapsed time.",
+      "acceptance": [
+        "A task with a single batch shows a moving sign and a counting time in the strip",
+        "A task with several batches still shows \u0027batch N of M\u0027 alongside the elapsed time"
+      ],
+      "rationale": "Hidden and strip-only tasks must not look hung either.",
+      "derivedFrom": "",
+      "edgeCases": [
+        "A finished, failed or stopped task stops moving and stops counting",
+        "The strip and the dialog show the same elapsed time for the same task",
+        "A screen reader is not made to announce the elapsed time every second"
+      ],
+      "pitfalls": [],
+      "rules": [
+        "TAU-012",
+        "PERF-001",
+        "USR-004"
+      ],
+      "facts": []
+    },
+    {
+      "id": "A1",
+      "text": "Listing more calls does not redraw the whole window. Many more short calls now pass through the task list, and today every change to it redraws the whole app.",
+      "acceptance": [
+        "Starting and ending a task that is not a Git task does not re-render the component using useGitOperations.",
+        "Git actions are still blocked and labelled as before while another Git task runs."
+      ],
+      "rationale": "Many more short calls now pass through the task list, and today every change to it redraws the whole app.",
+      "derivedFrom": "R6",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    },
+    {
+      "id": "A2",
+      "text": "The progress dialog can be clicked while workspace search is open. The search panel\u0027s backdrop covers the dialog, so its Stop button could never be pressed, and clicking there would close the search instead.",
+      "acceptance": [
+        "With the search panel open and a search running long, pressing Stop in the progress dialog stops the search and leaves the panel open showing that the search was stopped."
+      ],
+      "rationale": "The search panel\u0027s backdrop covers the dialog, so its Stop button could never be pressed, and clicking there would close the search instead.",
+      "derivedFrom": "R5",
+      "edgeCases": [],
+      "pitfalls": [],
+      "rules": [],
+      "facts": []
+    }
+  ],
+  "questions": [],
+  "coverage": [],
+  "assumptions": [],
+  "roles": [],
+  "outOfScope": [],
+  "nonFunctional": [],
+  "risks": [],
+  "tensions": [],
+  "glossary": []
+}

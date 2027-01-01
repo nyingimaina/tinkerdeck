@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { explorerApi, type FinderHit } from "../../api/explorer";
 import { errorText } from "../../api/tauri";
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
+import { trackTask } from "../../shared/tasks/trackTask";
 import { nextRequestId } from "./requestId";
 
 /** How long typing pauses before a search starts, so a burst of keys costs one walk. */
@@ -14,6 +16,8 @@ export interface WorkspaceSearchData {
   truncated: boolean;
   unreadable: string[];
   error: string | null;
+  /** The user stopped the search, so an empty list does not mean there are no matches. */
+  stopped: boolean;
 }
 
 const initial: WorkspaceSearchData = {
@@ -22,7 +26,11 @@ const initial: WorkspaceSearchData = {
   truncated: false,
   unreadable: [],
   error: null,
+  stopped: false,
 };
+
+/** One search counts at a time, so its task has one key. */
+const TASK_KEY = "finder:search";
 
 export function useWorkspaceSearch(
   paths: readonly string[],
@@ -44,19 +52,36 @@ export function useWorkspaceSearch(
     }
     const id = nextRequestId();
     latest.current = id;
-    setState({ hits: [], loading: true, truncated: false, unreadable: [], error: null });
+    setState({ ...initial, loading: true });
     let live = true;
     const handle = setTimeout(() => {
-      explorerApi
-        .find([...paths], query, id)
+      // Stop only asks the core to cancel; how the search ends comes from its answer, so a Stop
+      // that arrives too late still shows the matches.
+      let stop = () => {};
+      trackTask(
+        { key: TASK_KEY, label: "Searching files", cancel: () => stop() },
+        async (task) => {
+          stop = () => {
+            task?.say("Stopping…");
+            void explorerApi.cancel(id).catch(() => {});
+          };
+          const reply = await explorerApi.find([...paths], query, id);
+          if (reply.cancelled) task?.cancelled();
+          return reply;
+        },
+      )
         .then((reply) => {
-          if (!live || latest.current !== id || reply.cancelled) return;
+          if (!live || latest.current !== id) return;
+          // A reply cancelled while this search is still the wanted one was stopped by the user.
+          if (reply.cancelled) {
+            setState({ ...initial, stopped: true });
+            return;
+          }
           setState({
+            ...initial,
             hits: reply.hits,
-            loading: false,
             truncated: reply.truncated,
             unreadable: reply.unreadable,
-            error: null,
           });
         })
         .catch((e) => {
@@ -67,6 +92,7 @@ export function useWorkspaceSearch(
     return () => {
       live = false;
       clearTimeout(handle);
+      taskRegistry.drop(TASK_KEY);
       void explorerApi.cancel(id).catch(() => {});
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

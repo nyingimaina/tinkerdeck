@@ -1,0 +1,234 @@
+{
+  "id": "t-20270101-074412-c432",
+  "created": "2027-01-01T07:44:12.120732Z",
+  "updated": "2027-01-01T07:52:47.8972061Z",
+  "turns": [
+    {
+      "who": "you",
+      "text": "For the quality check am not seeing the persisted outcomes of the checks",
+      "at": "2027-01-01T07:44:48.1379755Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Check results are never saved to disk, so there is nothing for the app to show later. Only the rules are saved.\n\nThe last result stays in memory while that workspace\u0027s Quality tab is open. Restarting the app loses it. Closing the tab also loses it, including the result of a check that was still running when you closed it. As far as I can see, saving results was never built; the original quality feature listed \u0022trend over time and saved baselines\u0022 as out of scope.\n\nI can build this now. One choice first: how much should be kept?",
+      "at": "2027-01-01T07:44:48.1380085Z",
+      "seconds": 35
+    },
+    {
+      "who": "you",
+      "text": "we need a history large neough for us to do trends graphs of security, quality, speed",
+      "at": "2027-01-01T07:49:09.7403886Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "That works. I suggest saving a small summary of every finished check (date, type of check, counts), up to 1,000 per workspace, and full findings for the last 20. That is plenty for trends and stays small. The app already has a chart library (recharts).\n\nOne thing is missing for your graphs: rules have a severity (high, medium, low) but no category. Each rule would need one: security, quality or speed. I take \u0022speed\u0022 to mean performance problems in your code, not how long a check takes. Tell me if that is wrong. The built-in rules would come already sorted, and your own rules would let you pick.\n\nChecks also cover different amounts of code. Checking a few uncommitted changes will nearly always show fewer problems than checking the whole project, so putting both on one line would mislead. That is the choice below.",
+      "at": "2027-01-01T07:49:09.7404263Z",
+      "seconds": 23
+    },
+    {
+      "who": "you",
+      "text": "Whole-project checks only",
+      "at": "2027-01-01T07:49:39.5655436Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Good, the graphs will use whole-project checks only. I have enough to build this.\n\n**What you\u0027d get:**\n- Check results are saved and still there after closing the tab or restarting the app.\n- A small summary is kept for up to 1,000 checks per workspace, and full findings for the last 20. This includes the other check types, so you can still look back at them.\n- Each rule is sorted into security, quality or speed (meaning slow code). Built-in rules come already sorted, and you pick for your own.\n- Trend graphs for those three, from whole-project checks only.\n\nI would also leave partly finished checks off the graphs, because their lower counts would look like an improvement. Graphs will start empty, since earlier results were never saved.\n\nYou can build now, or tell me what to change.",
+      "at": "2027-01-01T07:49:39.5655467Z",
+      "seconds": 12
+    },
+    {
+      "who": "you",
+      "text": "I would also want to page through reports of checks. Also while listing of checked files is ok, of more importance is the graphical charts and summary numbers that communicate to a novice the health and efficiency and security of the code base. Tjoughts? Recpmmendations? Gaps? Critique?",
+      "at": "2027-01-01T07:52:10.6371786Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Agreed: lead with summary numbers and charts, and push the file list further down.\n\n**What I\u0027d build**\n- **Overview:** three cards, Security, Health and Efficiency. Each has a plain rating, counts by severity, and the change since the last whole-project check (\u00223 fewer\u0022).\n- **Trends:** one graph for each of the three.\n- **History:** past checks, newest first, a page at a time. Opening one shows its report, with files and findings below the charts.\n\nFor paging, I\u0027d keep full reports for the last 100 checks instead of the 20 I said before. Older ones keep their summary only.\n\n**Gaps and critique, including of my own plan**\n1. **The graphs could stay empty.** I said to leave out partly checked runs. But one file too big to send whole marks the entire check as partly checked. I\u0027d plot those runs, mark them and say what was missed. I\u0027d leave out only runs that were stopped or had a batch fail.\n2. **No findings is not the same as secure.** There are only six built-in rules, and only one or two are about efficiency. Each card should say how many rules it was checked against, and show \u0022Not measured\u0022 when there are none.\n3. **Lines can move when your code hasn\u0027t got worse or better.** Adding or removing rules changes the counts, so the graph should mark those points. The AI may also judge the same code differently between runs. I haven\u0027t measured how much.\n4. **Points appear only when you run a whole-project check.** The overview should show how old the last one is. I\u0027d leave scheduled checks for later.\n\nOne decision on what a novice sees first is below.",
+      "at": "2027-01-01T07:52:10.6371809Z",
+      "seconds": 42
+    },
+    {
+      "who": "you",
+      "text": "Plain words: Good, Needs attention, Blocking",
+      "at": "2027-01-01T07:52:47.8971536Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Good, Needs attention and Blocking it is. This matches how the app already judges a check, except that today\u0027s \u0022Clean\u0022 becomes \u0022Good\u0022, and I\u0027d use \u0022Good\u0022 everywhere so the two screens agree.\n\n- **Blocking:** at least one high-severity finding.\n- **Needs attention:** only medium or low findings.\n- **Good:** no findings. If only part of the code was checked, it says \u0022Good in the part checked\u0022.\n- **Not measured:** there are no rules for that area, or no whole-project check yet.\n\n**What will be built**\n- Check results are saved and survive closing the tab or restarting the app.\n- Three cards (Security, Health, Efficiency), each with its rating, counts by severity, change since the last whole-project check, number of rules and age of the check.\n- A trend graph for each, from whole-project checks only. Partly checked runs are shown and marked, stopped or failed ones are left out, and rule changes are marked.\n- A paged history, with files and findings below the charts. Full reports for the last 100 checks, summaries for up to 1,000.\n- Built-in rules come already sorted into the three areas, and you pick the area for your own rules.\n\nScheduled checks are not included, and graphs start empty. You can build now, or tell me what to change.",
+      "at": "2027-01-01T07:52:47.8971569Z",
+      "seconds": 19
+    }
+  ],
+  "notes": [
+    {
+      "id": "N1",
+      "kind": "observation",
+      "text": "Check results live only in an in-memory map in the window; nothing writes them to disk.",
+      "evidence": [
+        "src/features/quality/checkRuns.ts:44",
+        "src-tauri/src/features/quality/commands.rs:313-357: quality_run_check returns the result without saving it",
+        "grep for file writes in features/quality finds only the rule store (store.rs)"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N2",
+      "kind": "observation",
+      "text": "Closing the Quality tab drops the result: at once if the run is over, or when it ends if it is still running.",
+      "evidence": [
+        "src/features/quality/checkRuns.ts:69-79",
+        "src/features/quality/checkRuns.ts:135-138",
+        "src/features/quality/QualityTab.tsx: useEffect(() =\u003E holdCheckRun(workspaceId))"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N3",
+      "kind": "observation",
+      "text": "Only the rules are persisted, in quality-rules.json beside the app config.",
+      "evidence": [
+        "src-tauri/src/features/quality/store.rs:1",
+        "src-tauri/src/features/quality/store.rs:369"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N4",
+      "kind": "observation",
+      "text": "The original quality feature put trend over time and saved baselines out of scope, so saved results are a new want rather than a broken save.",
+      "evidence": [
+        ".devteam/series/dad8803c.requirements.json:595"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N5",
+      "kind": "observation",
+      "text": "Rules and findings carry a severity but no category, so nothing today can split results into security, quality and speed.",
+      "evidence": [
+        "src-tauri/src/features/quality/rules.rs:36-44",
+        "src/api/quality.ts:7-12",
+        "src/api/quality.ts:32-42"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N6",
+      "kind": "observation",
+      "text": "A chart library (recharts) is already a dependency and used by the quality report.",
+      "evidence": [
+        "package.json:44",
+        "src/features/quality/FileChart.tsx",
+        "src/features/quality/SeverityBar.tsx"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N7",
+      "kind": "observation",
+      "text": "A check can cover uncommitted changes, changes since a commit, or the whole project, and may be only partly checked, so counts from different runs are not directly comparable.",
+      "evidence": [
+        "src/api/quality.ts:86",
+        "src/api/quality.ts:69-72",
+        "src/features/quality/checkRuns.ts:10-14"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N8",
+      "kind": "observation",
+      "text": "The developer wants saved history with trend graphs of security, health and efficiency (earlier worded quality and speed), plotting whole-project checks only.",
+      "evidence": [
+        "Developer: \u0022we need a history large neough for us to do trends graphs of security, quality, speed\u0022",
+        "Developer: \u0022Whole-project checks only\u0022",
+        "Developer: \u0022health and efficiency and security of the code base\u0022"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N9",
+      "kind": "hypothesis",
+      "text": "Proposed build, not yet explicitly accepted as a whole: Overview cards (Security, Health, Efficiency) with rating, severity counts, change since last whole-project check, rule count and age; trend graph each; paged history with files and findings below charts; full reports for last 100 checks, summaries up to 1,000; partly checked runs plotted and marked, stopped or failed-batch runs left off; rule changes marked; built-in rules pre-categorised, custom rules picked by the user. Scheduled checks not included.",
+      "evidence": [
+        "Proposed in this conversation; the developer answered only the question about which checks to plot",
+        "Proposed in this conversation",
+        "Proposed in this conversation; the developer has answered which checks to plot and which rating words to use"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "N10",
+      "kind": "observation",
+      "text": "The developer wants to page through check reports, and wants charts and summary numbers a novice understands to matter more than the list of checked files.",
+      "evidence": [
+        "Developer: \u0022I would also want to page through reports of checks. Also while listing of checked files is ok, of more importance is the graphical charts and summary numbers\u0022"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N11",
+      "kind": "observation",
+      "text": "A single file too big to send whole marks the whole check as partly checked (truncated), so excluding all partly checked runs from graphs could leave them empty. How often real projects hit this was not measured.",
+      "evidence": [
+        "src-tauri/src/features/quality/mod.rs:370",
+        "src-tauri/src/features/quality/mod.rs:406",
+        "src-tauri/src/features/quality/baseline.rs:105-115",
+        "src-tauri/src/features/hakiri/diff.rs:23 (MAX_DIFF_CHARS = 190,000)"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N12",
+      "kind": "observation",
+      "text": "There are six built-in rules; on a plain reading two are security, one (possibly two) efficiency and the rest health, so a zero count must not read as secure or efficient.",
+      "evidence": [
+        "src-tauri/src/features/quality/rules.rs:133-181"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N13",
+      "kind": "hypothesis",
+      "text": "Findings come from an AI model\u0027s answer, so two runs on the same code may differ, adding noise to trends. Not measured; repeated checks on unchanged code would show it.",
+      "evidence": [
+        "src-tauri/src/features/quality/mod.rs:330-341"
+      ],
+      "status": "open"
+    },
+    {
+      "id": "N14",
+      "kind": "observation",
+      "text": "The developer chose the rating words Good, Needs attention, Blocking.",
+      "evidence": [
+        "Developer: \u0022Plain words: Good, Needs attention, Blocking\u0022"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N15",
+      "kind": "observation",
+      "text": "The app already computes a verdict: any high finding is Blocking, only medium or low is Needs attention, none is Clean (worded \u0027Clean in the part checked\u0027 when truncated). Proposed: reuse this per area, rename Clean to Good everywhere, and add Not measured for no rules or no whole-project check.",
+      "evidence": [
+        "src-tauri/src/features/quality/report.rs:56-64",
+        "src/features/quality/reportModel.ts:13-22"
+      ],
+      "status": "confirmed"
+    }
+  ],
+  "needs": [],
+  "warnings": [],
+  "issue": "Quality check results are never saved, so the developer cannot page through past checks or see, in plain ratings and trend graphs, how the codebase\u0027s security, health and efficiency are doing.",
+  "ready": true,
+  "missing": [
+    "How often real projects end up partly checked",
+    "How much AI findings vary between runs on unchanged code"
+  ],
+  "shared": [],
+  "wanted": [],
+  "declined": []
+}

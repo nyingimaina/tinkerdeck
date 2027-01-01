@@ -1,10 +1,11 @@
 import ZestButton from "jattac.libs.web.zest-button";
 import { formatElapsed, useNow } from "../../shared/tasks/elapsed";
 import { stepText, taskRegistry, useTasks, type Task } from "../../shared/tasks/taskRegistry";
+import { MovingBar } from "./MovingBar";
 import { outcome, whereName } from "./taskText";
 import styles from "./TaskDialog.module.css";
 
-// Hiding and dismissing are not work that succeeds, so the button shows no spinner or checkmark.
+// Hiding, stopping and dismissing are not work that succeeds, so the button shows no spinner or checkmark.
 const PLAIN_BUTTON = {
   buttonStyle: "outline" as const,
   busyOptions: { handleInternally: false },
@@ -22,7 +23,7 @@ interface Props {
  * takes the focus, so the rest of the app stays usable.
  */
 export function TaskDialog({ workspaces, docked }: Props) {
-  const listed = useTasks().filter((t) => t.visible && !t.tucked);
+  const listed = useTasks().filter((t) => t.visible && !t.tucked && !t.stripOnly);
   const now = useNow(listed.some((t) => t.state === "running"));
   if (listed.length === 0) return null;
   return (
@@ -62,8 +63,19 @@ function Entry({ task, where, now }: { task: Task; where: string; now: number })
         (step && task.step ? (
           <progress className={styles.progress} aria-label={progressName} value={task.step.done} max={task.step.total} />
         ) : (
-          <span className={styles.moving} role="progressbar" aria-label={progressName} />
+          <MovingBar name={progressName} />
         ))}
+      {task.cancel && (
+        <ZestButton
+          type="button"
+          className={styles.button}
+          aria-label={`Stop ${task.label}, ${where}`}
+          zest={PLAIN_BUTTON}
+          onClick={task.cancel}
+        >
+          Stop
+        </ZestButton>
+      )}
       {task.state === "failed" && (
         <ZestButton
           type="button"

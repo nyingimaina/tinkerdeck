@@ -898,6 +898,33 @@ fn r5_a_failed_generation_saves_nothing_tells_the_user_and_is_tried_next_time() 
 }
 
 #[test]
+fn r5_stopped_starter_writing_saves_no_rules_and_is_not_remembered() {
+    let repo = repo_with("a.rs");
+    let cfg = tempdir().expect("cfg");
+    let stub = Stub::answering(
+        r#"{"rules":[{"id":"unwanted","text":"Use strict types.","severity":"medium","check":"A changed line uses any."}]}"#,
+    );
+    session::global().cancel("r5-starter-stop");
+
+    let result = generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r5-starter-stop",
+        None,
+        None,
+        &stub.spawner(),
+    );
+
+    assert_eq!(result.status, "cancelled", "{:?}", result.message);
+    assert!(result.rules.is_empty());
+    let store = RuleStore::load(cfg.path());
+    assert!(store.workspace_rules("w1").is_empty());
+    assert!(!store.starter_done("w1"));
+    assert!(needed(&store, "w1"), "must be tried next time");
+}
+
+#[test]
 fn r5_a_stack_that_cannot_be_told_gets_no_rules_and_a_message() {
     let repo = repo_with("notes.txt");
     let cfg = tempdir().expect("cfg");

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { themeApi } from "../api/themes";
 import { errorText } from "../api/tauri";
+import { trackTask } from "../shared/tasks/trackTask";
 import type { GalleryEntry, Theme } from "./types";
 import { themesFromPackage } from "./vscode";
 
@@ -47,7 +48,11 @@ export function useThemeFinder({ open, onInstall }: Options): FinderController {
     setLoading(true);
     setError(null);
     try {
-      const list = which === "local" ? await themeApi.scanLocal() : await themeApi.searchOnline(q.trim());
+      // A search and a scan fill the same list, so the latest takes the other's place.
+      const list = await trackTask(
+        { key: "themes:list", label: which === "local" ? "Looking for installed themes" : "Searching themes" },
+        () => (which === "local" ? themeApi.scanLocal() : themeApi.searchOnline(q.trim())),
+      );
       if (mine !== seq.current) return; // a newer search is in flight
       setEntries(list);
     } catch (e) {
@@ -73,9 +78,10 @@ export function useThemeFinder({ open, onInstall }: Options): FinderController {
     setInstalling(e.id);
     setError(null);
     try {
-      const pkg = e.source === "local" ? await themeApi.readLocal(e.location) : await themeApi.fetchOnline(e.publisher, e.location.split("/")[1] ?? "");
-      const themes = themesFromPackage(pkg);
-      await onInstallRef.current(themes);
+      await trackTask({ label: `Installing ${e.name}` }, async () => {
+        const pkg = e.source === "local" ? await themeApi.readLocal(e.location) : await themeApi.fetchOnline(e.publisher, e.location.split("/")[1] ?? "");
+        await onInstallRef.current(themesFromPackage(pkg));
+      });
       setDone((d) => new Set(d).add(e.id));
     } catch (err) {
       setError(errorText(err));

@@ -4,6 +4,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TASK_SHOW_DELAY_MS, taskRegistry, type TaskHandle } from "../../shared/tasks/taskRegistry";
 import { AUTO_DISMISS_MS } from "../../shared/useAutoDismiss";
+import { FinderDialog } from "../finder/FinderDialog";
 import { TaskDialog } from "./TaskDialog";
 import { TaskStrip } from "./TaskStrip";
 
@@ -197,5 +198,77 @@ describe("progress dialog layout", () => {
     expect(own(".panel", "flex-direction")).toBe("column");
     expect(own(".list", "min-height")).toBe("0");
     expect(own(".list", "overflow-y")).toBe("auto");
+  });
+});
+
+describe("progress dialog: Stop, and strip-only tasks", () => {
+  it("R5: offers Stop only where work can be stopped, and stops that task alone", () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    render(<TaskDialog workspaces={workspaces} docked={false} />);
+    const task = start("a", "Quality check", "w", first);
+    start("b", "Writing starting rules", "w", second);
+    start("c", "Git push");
+    wait(TASK_SHOW_DELAY_MS);
+    expect(within(rows()[2]).queryByRole("button")).toBeNull();
+    press("Stop Quality check, Shop");
+    press("Stop Quality check, Shop");
+    expect(first).toHaveBeenCalledTimes(2);
+    expect(second).not.toHaveBeenCalled();
+    act(() => task.cancelled());
+    expect(rows()[0]).toHaveTextContent("Stopped");
+    expect(within(rows()[0]).queryByRole("button")).toBeNull();
+  });
+
+  it("R8: never lists a strip-only task", () => {
+    render(<TaskDialog workspaces={workspaces} docked={false} />);
+    act(() => void taskRegistry.start({ key: "s", label: "Checking code", stripOnly: true }));
+    wait(TASK_SHOW_DELAY_MS);
+    expect(dialog()).toBeNull();
+  });
+
+  it("R8: shows the same elapsed time as the strip for the same task", () => {
+    views();
+    start("a", "Git push");
+    wait(TASK_SHOW_DELAY_MS);
+    wait(2_400);
+    const time = (el: HTMLElement) => /\d+s/.exec(el.textContent ?? "")?.[0];
+    expect(time(rows()[0])).toBeDefined();
+    expect(time(rows()[0])).toBe(time(within(strip()).getByRole("listitem")));
+  });
+});
+
+describe("progress dialog over workspace search", () => {
+  it("A2: Stop in the dialog reaches the work and leaves the search panel open", () => {
+    const cancel = vi.fn();
+    const close = vi.fn();
+    render(
+      <>
+        <TaskDialog workspaces={workspaces} docked={false} />
+        <FinderDialog label="Search workspace" onClose={close}>
+          results
+        </FinderDialog>
+      </>,
+    );
+    start("finder:search", "Searching", "w", cancel);
+    wait(TASK_SHOW_DELAY_MS);
+    const stop = screen.getByRole("button", { name: "Stop Searching, Shop" });
+    fireEvent.mouseDown(stop);
+    fireEvent.click(stop);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(close).not.toHaveBeenCalled();
+    const panel = screen.getByRole("dialog", { name: "Search workspace" });
+    // The mark the stylesheet looks for is on the backdrop around the panel.
+    expect(document.querySelector("[data-finder]")).toContainElement(panel);
+  });
+
+  it("A2: stacks above the search backdrop, also when docked and while a menu rule applies", () => {
+    const backdrop = Number(css("finder/Finder.module.css", ".backdrop", "z-index"));
+    const rule = ':global(body:has([data-finder])) .floating,\n:global(body:has([data-finder])) .docked';
+    expect(backdrop).toBeGreaterThan(0);
+    expect(Number(own(rule, "z-index"))).toBeGreaterThan(backdrop);
+    const sheet: string = readFileSync(`${cwd}/src/features/tasks/TaskDialog.module.css`, "utf8");
+    // Equal specificity: the later rule wins.
+    expect(sheet.indexOf("[data-finder]")).toBeGreaterThan(sheet.indexOf('[role="menu"]'));
   });
 });

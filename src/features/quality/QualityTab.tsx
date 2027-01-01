@@ -87,7 +87,17 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
       requestRef.current = id;
       setWriting(true);
       // Listing only: the call and when Run check is enabled do not depend on the task (R1).
-      const task = taskRegistry.start({ key: `rules:${workspaceId}`, label: "Writing starting rules", workspaceId });
+      // Stop only asks the core to cancel; how the task ends comes from its answer, so a Stop that
+      // arrives too late still shows the rules as written.
+      const task = taskRegistry.start({
+        key: `rules:${workspaceId}`,
+        label: "Writing starting rules",
+        workspaceId,
+        cancel: () => {
+          task?.say("Stopping…");
+          void api.hakiriCancelGenerate(id).catch(() => {});
+        },
+      });
       task?.say("Run check becomes available when this finishes.");
       taskRef.current = task;
       const fallback = " The check still runs on the global rules.";

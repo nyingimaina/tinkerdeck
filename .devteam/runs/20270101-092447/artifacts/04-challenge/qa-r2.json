@@ -1,0 +1,15 @@
+{
+  "findings": [],
+  "verifications": [
+    {
+      "id": "QA-1",
+      "status": "fixed",
+      "evidence": "TaskDialog.module.css now has `.docked .panel { margin-right: var(--fab-clearance, 0px); }`, so the panel box (paint and click area) ends before the button's column, and its 8px 12px padding is kept. The floating panel width also subtracts the clearance. TaskDialog (App.tsx:2167) is inside the shell element that sets --fab-clearance (App.tsx:1807-1808). TaskDialog.test.tsx, 'R9: the strip and both dialog layouts stop before the round button's clearance', asserts the margin-right, and a second R9 test checks that FAB_CLEARANCE_PX covers the button at wide and narrow widths. Checked by reading the code and tests; I did not run them."
+    },
+    {
+      "id": "QA-2",
+      "status": "open",
+      "evidence": "Still no test gives add_stack_rules or stack::generate more than 20 usable rules. store.rs:328 has `let limit = room.min(MAX_STACK_RULES);`, but the room tests in quality.rs (38 or 40 existing rules) only exercise the 40-rule limit, and the other stack tests pass only a handful of rules. The only check of 20 is the prompt wording at quality.rs:2121. parse_starter caps at MAX_RULES_PER_LEVEL (40), not 20, so removing the store's 20 cap would let up to 40 rules be saved with every test still passing. One test is enough: pass 25 distinct rules to an empty workspace and assert that 20 are added."
+    }
+  ]
+}

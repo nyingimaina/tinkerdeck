@@ -131,7 +131,7 @@ impl RuleInput {
 
 /// The shipped default global rules: a code constant, never stored, never editable.
 pub fn defaults() -> Vec<Rule> {
-    const DEFAULTS: [(&str, &str, Severity, &str); 6] = [
+    const DEFAULTS: [(&str, &str, Severity, &str); 8] = [
         (
             "no-hardcoded-secrets",
             "Do not put passwords, keys or tokens in code.",
@@ -168,6 +168,18 @@ pub fn defaults() -> Vec<Rule> {
             Severity::Medium,
             "A changed line opens a resource that is never closed or removed.",
         ),
+        (
+            "no-duplicated-code",
+            "Do not repeat code (DRY) unless a comment beside it gives a good reason for the duplication.",
+            Severity::Medium,
+            "A changed line repeats code seen elsewhere in this request with no comment giving a real reason; a bare label such as \"duplicate\" is not a reason.",
+        ),
+        (
+            "small-server-limits",
+            "Code must cope with 1,000,000 iterations on a 2 GB EC2 server, above all input/output, network calls, async work and loops. Skip a line already reported by no-unbounded-work.",
+            Severity::Medium,
+            "Set each finding's severity by effect, not by this rule's: high = could run out of memory or connections, crash or freeze the server at 1,000,000 iterations; medium = finishes but unduly slow; low = wasteful, unlikely to cause trouble.",
+        ),
     ];
     DEFAULTS
         .iter()
@@ -193,6 +205,11 @@ pub fn effective(user_global: &[Rule], disabled: &[String], workspace: &[Rule]) 
     let mut rules: Vec<Rule> = defaults()
         .into_iter()
         .filter(|rule| !disabled.iter().any(|id| id.eq_ignore_ascii_case(&rule.id)))
+        .filter(|rule| {
+            !user_global
+                .iter()
+                .any(|own| own.id.eq_ignore_ascii_case(&rule.id))
+        })
         .chain(user_global.iter().cloned())
         .filter(|rule| {
             !workspace

@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useRef } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppDef, ConfigView, TerminalDef } from "./state/model";
 
 const h = vi.hoisted(() => ({
@@ -89,6 +89,7 @@ vi.mock("./features/editor/CodeSurface", () => ({
 
 import { App } from "./App";
 import { FAB_CLEARANCE_PX } from "./features/terminals/BackgroundTerminalMenu";
+import { taskRegistry } from "./shared/tasks/taskRegistry";
 
 const T = (id: string, name: string, extra: Partial<TerminalDef> = {}): TerminalDef => ({
   id,
@@ -167,6 +168,65 @@ beforeEach(() => {
   h.api.gitInfo.mockImplementation(async () => null);
   localStorage.clear();
   document.documentElement.dataset.theme = "dark";
+});
+
+afterEach(() => {
+  act(() => taskRegistry.reset());
+});
+
+describe("round background-terminals button clearance (R9)", () => {
+  const shell = () => screen.getByRole("main").parentElement?.parentElement as HTMLElement;
+  const clearance = () => shell().style.getPropertyValue("--fab-clearance");
+
+  it("R9: sets the clearance only while the round button shows, and clears it in zen", async () => {
+    render(<App />);
+    await openWorkspace();
+    expect(screen.getByRole("button", { name: "Background terminals (1)" })).toBeInTheDocument();
+    expect(clearance()).toBe(`${FAB_CLEARANCE_PX}px`);
+    expect(screen.getByRole("main").style.paddingRight).toBe(`${FAB_CLEARANCE_PX}px`);
+
+    fireEvent.keyDown(window, { key: "z", ctrlKey: true, altKey: true });
+    await waitFor(() => expect(clearance()).toBe("0px"));
+  });
+
+  it("R9: when the round button is not showing, the strip reserves no empty space for it", async () => {
+    const noFab = baseApps()[0];
+    h.view = view([
+      { ...noFab, terminals: noFab.terminals.filter((t) => t.placement !== "fab") },
+    ]);
+    render(<App />);
+    await openWorkspace();
+    expect(screen.queryByRole("button", { name: /^Background terminals/ })).toBeNull();
+    expect(clearance()).toBe("0px");
+    expect(screen.getByRole("main").style.paddingRight).toBe("");
+  });
+
+  it("R9: with several tasks running and the dialog open, Stop, the dialog and the round button all stay usable", async () => {
+    const first = vi.fn();
+    const second = vi.fn();
+    render(<App />);
+    await openWorkspace();
+    act(() => {
+      taskRegistry.start({ key: "r9-a", label: "Quality check", workspaceId: "a1", cancel: first });
+      taskRegistry.start({ key: "r9-b", label: "Git push", workspaceId: "a1", cancel: second });
+    });
+    const dialog = await screen.findByRole(
+      "dialog",
+      { name: "Work in progress" },
+      { timeout: 3000 },
+    );
+    const strip = await screen.findByRole("status", { name: "Background tasks" });
+    expect(within(strip).getAllByRole("button", { name: /^Stop / })).toHaveLength(2);
+    fireEvent.click(within(strip).getByRole("button", { name: "Stop Quality check, Qonsol" }));
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(second).not.toHaveBeenCalled();
+
+    const fabMenu = await openBackgroundMenu("Background terminals (1)");
+    expect(within(fabMenu).getByRole("menuitem", { name: /db/ })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+    expect(dialog).toBeInTheDocument();
+  });
 });
 
 describe("workspace placement wiring (R1, R2, R4, A1)", () => {

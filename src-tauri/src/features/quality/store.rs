@@ -14,10 +14,14 @@ use std::path::{Path, PathBuf};
 
 const FILE_NAME: &str = "quality-rules.json";
 
+/// Most stack rules added to one workspace in one go.
+pub const MAX_STACK_RULES: usize = 20;
+
 #[derive(Debug, Clone, Default, PartialEq)]
 struct WorkspaceData {
     rules: Vec<Rule>,
     starter_done: bool,
+    stack_done: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -126,6 +130,10 @@ impl RuleStore {
                             .get("starterDone")
                             .and_then(Value::as_bool)
                             .unwrap_or(false),
+                        stack_done: entry
+                            .get("stackDone")
+                            .and_then(Value::as_bool)
+                            .unwrap_or(false),
                     },
                 );
             }
@@ -168,6 +176,13 @@ impl RuleStore {
             .is_some_and(|w| w.starter_done)
     }
 
+    pub fn stack_done(&self, workspace_id: &str) -> bool {
+        self.data
+            .workspaces
+            .get(workspace_id)
+            .is_some_and(|w| w.stack_done)
+    }
+
     /// The rules a check on this workspace runs against.
     pub fn effective(&self, workspace_id: &str) -> Vec<Rule> {
         rules::effective(
@@ -185,10 +200,15 @@ impl RuleStore {
     ) -> Result<Rule, String> {
         let rule = input.validate()?;
         if let Some(original) = original {
-            guard_default(original)?;
+            self.guard_shipped_id(original)?;
         }
         self.commit(|data| {
-            if rules::is_default(&rule.id) {
+            if rules::is_default(&rule.id)
+                && !data
+                    .global_rules
+                    .iter()
+                    .any(|known| same(&known.id, &rule.id))
+            {
                 return Err(format!(
                     "\"{}\" is the id of a shipped rule; choose another id.",
                     rule.id
@@ -200,8 +220,22 @@ impl RuleStore {
     }
 
     pub fn delete_global(&mut self, id: &str) -> Result<(), String> {
-        guard_default(id)?;
+        self.guard_shipped_id(id)?;
         self.commit(|data| remove(&mut data.global_rules, id))
+    }
+
+    fn guard_shipped_id(&self, id: &str) -> Result<(), String> {
+        if rules::is_default(id)
+            && !self
+                .data
+                .global_rules
+                .iter()
+                .any(|known| same(&known.id, id))
+        {
+            Err("Shipped rules cannot be edited or deleted; switch them off instead.".into())
+        } else {
+            Ok(())
+        }
     }
 
     /// Switch a shipped default off or on. Only the id is stored; the rule itself is never changed.
@@ -273,6 +307,55 @@ impl RuleStore {
         Ok(count)
     }
 
+    /// Append generated stack rules once (R12). Ids colliding with a shipped, global or existing
+    /// workspace rule (ignoring case) are left out, and at most [`MAX_STACK_RULES`] are added within
+    /// the per-level cap. The rules and the done mark are saved together; with no room nothing is
+    /// saved and the mark stays unset. An answer whose ids all collide adds nothing and is marked
+    /// done. Returns how many rules were appended.
+    pub fn add_stack_rules(
+        &mut self,
+        workspace_id: &str,
+        generated: Vec<Rule>,
+    ) -> Result<usize, String> {
+        if self.stack_done(workspace_id) {
+            return Err("This workspace already has its security rules.".into());
+        }
+        let current = self.workspace_rules(workspace_id).len();
+        let room = MAX_RULES_PER_LEVEL.saturating_sub(current);
+        if room == 0 {
+            return Ok(0);
+        }
+        let limit = room.min(MAX_STACK_RULES);
+        let mut kept: Vec<Rule> = Vec::new();
+        for rule in generated {
+            if kept.len() >= limit {
+                break;
+            }
+            let collides = rules::is_default(&rule.id)
+                || self
+                    .data
+                    .global_rules
+                    .iter()
+                    .any(|known| same(&known.id, &rule.id))
+                || self
+                    .workspace_rules(workspace_id)
+                    .iter()
+                    .any(|known| same(&known.id, &rule.id))
+                || kept.iter().any(|known| same(&known.id, &rule.id));
+            if !collides {
+                kept.push(rule);
+            }
+        }
+        let count = kept.len();
+        self.commit(|data| {
+            let entry = data.workspaces.entry(workspace_id.to_string()).or_default();
+            entry.rules.extend(kept);
+            entry.stack_done = true;
+            Ok(())
+        })?;
+        Ok(count)
+    }
+
     /// Forget the rules of workspaces that no longer exist (R3). Returns whether anything changed.
     pub fn prune(&mut self, known_ids: &[String]) -> Result<bool, String> {
         if !self
@@ -312,14 +395,6 @@ impl RuleStore {
         write_atomic(&self.dir, &next)?;
         self.data = next;
         Ok(out)
-    }
-}
-
-fn guard_default(id: &str) -> Result<(), String> {
-    if rules::is_default(id) {
-        Err("Shipped rules cannot be edited or deleted; switch them off instead.".into())
-    } else {
-        Ok(())
     }
 }
 
@@ -373,7 +448,11 @@ fn write_atomic(dir: &Path, data: &Data) -> Result<(), String> {
         .map(|(id, w)| {
             (
                 id.clone(),
-                serde_json::json!({ "rules": rules_json(&w.rules), "starterDone": w.starter_done }),
+                serde_json::json!({
+                    "rules": rules_json(&w.rules),
+                    "starterDone": w.starter_done,
+                    "stackDone": w.stack_done,
+                }),
             )
         })
         .collect();

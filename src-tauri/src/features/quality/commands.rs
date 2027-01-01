@@ -7,7 +7,7 @@
 use super::range::{self, Mode};
 use super::rules::{self, Rule, RuleInput};
 use super::store::{self, RuleStore};
-use super::{run_check_with_progress, starter, CheckArgs, CheckResult};
+use super::{run_check_with_progress, stack, starter, CheckArgs, CheckResult};
 use crate::commands::AppState;
 use crate::features::hakiri::diff::Snapshot;
 use crate::features::hakiri::settings::HakiriLocationStore;
@@ -39,6 +39,7 @@ pub fn admit_starter() -> Result<session::Permit<'static>, starter::StarterResul
         status: "failed".into(),
         message: Some(STARTER_WAITS.into()),
         rules: Vec::new(),
+        saved: false,
     })
 }
 
@@ -73,6 +74,12 @@ pub struct RulesView {
 fn view_of(store: &RuleStore, workspace_id: &str) -> RulesView {
     let own = store.workspace_rules(workspace_id);
     let shadowed = |id: &str| own.iter().any(|rule| rule.id.eq_ignore_ascii_case(id));
+    let global_shadowed = |id: &str| {
+        store
+            .global_rules()
+            .iter()
+            .any(|rule| rule.id.eq_ignore_ascii_case(id))
+    };
     RulesView {
         notice: store.problem(),
         defaults: rules::defaults()
@@ -82,7 +89,7 @@ fn view_of(store: &RuleStore, workspace_id: &str) -> RulesView {
                     .disabled_defaults()
                     .iter()
                     .any(|id| id.eq_ignore_ascii_case(&rule.id)),
-                overridden: shadowed(&rule.id),
+                overridden: shadowed(&rule.id) || global_shadowed(&rule.id),
                 rule,
             })
             .collect(),
@@ -364,13 +371,15 @@ pub async fn quality_starter_rules(
 ) -> Result<starter::StarterResult, String> {
     let (root, _) = workspace_of(&state, &workspace_id)?;
     {
-        // Answer the common case (rules already exist) without taking the Hakiri gate.
+        // Answer the common case (both steps already done) without taking the Hakiri gate.
         let _guard = store::lock();
-        if !starter::needed(&RuleStore::load(&state.config_dir), &workspace_id) {
+        let store = RuleStore::load(&state.config_dir);
+        if !starter::needed(&store, &workspace_id) && !stack::needed(&store, &workspace_id) {
             return Ok(starter::StarterResult {
                 status: "notNeeded".into(),
                 message: None,
                 rules: Vec::new(),
+                saved: false,
             });
         }
     }
@@ -386,10 +395,11 @@ pub async fn quality_starter_rules(
                 status: "failed".into(),
                 message: Some(HAKIRI_MISSING.into()),
                 rules: Vec::new(),
+                saved: false,
             };
         };
         let (tool, model) = hakiri_choice(&state);
-        starter::generate(
+        stack::generate(
             &state.config_dir,
             &workspace_id,
             &root,
@@ -400,5 +410,5 @@ pub async fn quality_starter_rules(
         )
     })
     .await
-    .map_err(|e| format!("The starter rules could not be written: {e}"))
+    .map_err(|e| format!("The workspace rules could not be written: {e}"))
 }

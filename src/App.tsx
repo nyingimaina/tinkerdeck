@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api, errorText, pickFolder, type ShellInfo } from "./api/tauri";
 import { explorerApi } from "./api/explorer";
 import { trackTask } from "./shared/tasks/trackTask";
@@ -1803,7 +1803,10 @@ export function App() {
 
   return (
     <ResourceUsageProvider enabled={L.loaded && resourceReadoutOn}>
-      <div className={styles.shell}>
+      <div
+        className={styles.shell}
+        style={{ "--fab-clearance": `${!zen && showBackgroundFab ? FAB_CLEARANCE_PX : 0}px` } as CSSProperties}
+      >
       <div className={styles.chrome} hidden={zen}>
         <TopBar
         workspace={workingApp}

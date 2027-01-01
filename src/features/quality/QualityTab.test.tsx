@@ -380,27 +380,27 @@ describe("quality tab: the report", () => {
 
 describe("quality tab: starting rules", () => {
   it("R5: the first open asks once, even in strict mode, and reads the saved rules again", async () => {
-    quality.starterRules.mockResolvedValue({ status: "generated", message: null, rules: [] });
+    quality.starterRules.mockResolvedValue({ status: "generated", message: null, rules: [], saved: true });
     render(
       <StrictMode>
         <QualityTab workspaceId="w" workspaceName="Shop" />
       </StrictMode>,
     );
-    expect(await screen.findByText(/Hakiri wrote starting rules/)).toBeInTheDocument();
+    expect(await screen.findByText(/Hakiri wrote rules/)).toBeInTheDocument();
     expect(quality.starterRules).toHaveBeenCalledTimes(1);
     expect(tauri.hakiriCancelGenerate).not.toHaveBeenCalled();
     await waitFor(() => expect(button("Run check")).toBeEnabled());
   });
 
   it("R5: when Hakiri fails the user is told and the check still runs", async () => {
-    quality.starterRules.mockResolvedValue({ status: "failed", message: "Hakiri was not found.", rules: [] });
+    quality.starterRules.mockResolvedValue({ status: "failed", message: "Hakiri was not found.", rules: [], saved: false });
     await open();
-    expect(screen.getByText("Hakiri was not found. The check still runs on the global rules.")).toBeInTheDocument();
+    expect(screen.getByText("Hakiri was not found. The check still runs on the other rules.")).toBeInTheDocument();
   });
 });
 
 describe("quality tab: rule writing as a task", () => {
-  const FALLBACK = "The check still runs on the global rules.";
+  const FALLBACK = "The check still runs on the other rules.";
   let answer: (value: unknown) => void = () => {};
   let refuse: (reason: unknown) => void = () => {};
   beforeEach(() => {
@@ -430,7 +430,7 @@ describe("quality tab: rule writing as a task", () => {
     expect(taskRegistry.getSnapshot()).toMatchObject([
       {
         key: "rules:w",
-        label: "Writing starting rules",
+        label: "Writing workspace rules",
         workspaceId: "w",
         state: "running",
         visible: true,
@@ -438,7 +438,7 @@ describe("quality tab: rule writing as a task", () => {
       },
     ]);
     expect(button("Run check")).toBeDisabled();
-    await act(async () => answer({ status: "generated", message: null, rules: [] }));
+    await act(async () => answer({ status: "generated", message: null, rules: [], saved: true }));
     expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "done" }]);
     expect(button("Run check")).toBeEnabled();
   });
@@ -474,7 +474,7 @@ describe("quality tab: rule writing as a task", () => {
     // Not yet stopped: the work may still finish.
     expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "running", text: "Stopping…" }]);
     expect(button("Run check")).toBeDisabled();
-    await act(async () => answer({ status: "cancelled", message: null, rules: [] }));
+    await act(async () => answer({ status: "cancelled", message: null, rules: [], saved: false }));
     expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "cancelled", cancel: null }]);
     expect(button("Run check")).toBeEnabled();
     view.unmount();
@@ -487,9 +487,9 @@ describe("quality tab: rule writing as a task", () => {
     tauri.hakiriCancelGenerate.mockRejectedValue("Already finished.");
     await writing();
     stop();
-    await act(async () => answer({ status: "generated", message: null, rules: [] }));
+    await act(async () => answer({ status: "generated", message: null, rules: [], saved: true }));
     expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "done" }]);
-    expect(screen.getByText(/Hakiri wrote starting rules/)).toBeInTheDocument();
+    expect(screen.getByText(/Hakiri wrote rules/)).toBeInTheDocument();
   });
 
   it("R1: closing the tab cancels the writing and leaves no task", async () => {
@@ -497,6 +497,33 @@ describe("quality tab: rule writing as a task", () => {
     view.unmount();
     expect(tauri.hakiriCancelGenerate).toHaveBeenCalledTimes(1);
     expect(taskRegistry.getSnapshot()).toEqual([]);
+  });
+
+  it("R12: one task covers the whole wait and the rules reload whenever anything was saved, also after a failed step", async () => {
+    await writing();
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ label: "Writing workspace rules", workspaceId: "w" }]);
+    expect(quality.rules).toHaveBeenCalledTimes(1);
+    await act(async () =>
+      answer({ status: "failed", message: "Security rules were not written.", rules: [], saved: true }),
+    );
+    expect(taskRegistry.getSnapshot()).toMatchObject([
+      { state: "failed", text: `Security rules were not written. ${FALLBACK}` },
+    ]);
+    await waitFor(() => expect(quality.rules).toHaveBeenCalledTimes(2));
+  });
+
+  it("R12: a generated answer shows the new rules beside the old ones unchanged", async () => {
+    quality.rules
+      .mockResolvedValueOnce(RULES)
+      .mockResolvedValue({ ...RULES, workspace: [...RULES.workspace, rule("stack-rule", "Stack mistake rule.")] });
+    await writing();
+    await act(async () => answer({ status: "generated", message: null, rules: [], saved: true }));
+    expect(
+      screen.getByText("Hakiri wrote rules for this workspace. Read or change them under Rules."),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Rules" }));
+    expect(await screen.findByText("Stack mistake rule.")).toBeInTheDocument();
+    expect(screen.getByText("Workspace words.")).toBeInTheDocument();
   });
 });
 
@@ -542,6 +569,27 @@ describe("quality tab: rules", () => {
     expect(quality.deleteRule).not.toHaveBeenCalled();
     fireEvent.click(button("Confirm delete global rule glob"));
     await waitFor(() => expect(quality.deleteRule).toHaveBeenCalledWith("global", "w", "glob"));
+  });
+
+  it("A1: a shipped rule replaced by a global rule says so, while a workspace replacement keeps its wording", async () => {
+    quality.rules.mockResolvedValue({
+      ...RULES,
+      defaults: [
+        { rule: rule("small-server-limits", "Shipped limit."), enabled: true, overridden: true },
+        { rule: rule("global-replaced", "Other shipped."), enabled: true, overridden: true },
+      ],
+      global: [{ rule: rule("SMALL-SERVER-LIMITS", "My global limit."), overridden: false }],
+      workspace: [rule("global-replaced", "My workspace replacement.")],
+    });
+    render(<QualityTab workspaceId="w" workspaceName="Shop" />);
+    await waitFor(() => expect(button("Run check")).toBeEnabled());
+    fireEvent.click(screen.getByRole("tab", { name: "Rules" }));
+    const shipped = await screen.findByRole("region", { name: "Shipped rules" });
+    const cards = within(shipped).getAllByRole("listitem");
+    expect(within(cards[0]).getByText("Replaced by your global rule with the same id.")).toBeInTheDocument();
+    expect(
+      within(cards[1]).getByText("Replaced in this workspace by the workspace rule with the same id."),
+    ).toBeInTheDocument();
   });
 
   it("R4: shows the core's message naming what is missing and keeps what was typed", async () => {

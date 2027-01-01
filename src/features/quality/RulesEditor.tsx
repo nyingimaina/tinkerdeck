@@ -129,6 +129,13 @@ export function RulesEditor({ workspaceId, reloadKey }: Props) {
   };
 
   const replaced = "Replaced in this workspace by the workspace rule with the same id.";
+  const replacedByGlobal = "Replaced by your global rule with the same id.";
+  const noteFor = (ruleId: string) => {
+    const key = ruleId.toLowerCase();
+    if ((view?.workspace ?? []).some((rule) => rule.id.toLowerCase() === key)) return replaced;
+    if ((view?.global ?? []).some(({ rule }) => rule.id.toLowerCase() === key)) return replacedByGlobal;
+    return replaced;
+  };
 
   return (
     <div className={styles.stack}>
@@ -247,7 +254,7 @@ export function RulesEditor({ workspaceId, reloadKey }: Props) {
               {view.defaults.map(({ rule, enabled, overridden }) => (
                 <li key={rule.id} className={styles.card}>
                   <RuleWords rule={rule} />
-                  {overridden && <span className={styles.hint}>{replaced}</span>}
+                  {overridden && <span className={styles.hint}>{noteFor(rule.id)}</span>}
                   <label className={styles.choice}>
                     <input
                       type="checkbox"

@@ -81,6 +81,8 @@ export interface StarterResult {
   status: "generated" | "notNeeded" | "skipped" | "failed" | "notReady" | "cancelled";
   message: string | null;
   rules: Rule[];
+  /** True when something was written to the store in this run. */
+  saved: boolean;
 }
 
 export type CheckMode = "uncommitted" | "since" | "baseline";

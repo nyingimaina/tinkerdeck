@@ -1,0 +1,29 @@
+{
+  "findings": [
+    {
+      "cites": "R9",
+      "severity": "blocking",
+      "file": "src/features/tasks/TaskDialog.module.css",
+      "line": 49,
+      "evidence": "`.docked .panel { padding-right: var(--fab-clearance, 0px); }` only insets the panel's content; the panel box itself still spans the full shell width at z-index 55 (line 11-15) while the round button is fixed right:16px bottom:38px at z-index 40 (BackgroundTerminalMenu.module.css:4-11), and TaskDialog is mounted outside main (App.tsx:2167), where the FAB padding is applied (App.tsx:1926). With one task, footer 26px + strip >=52px puts the docked panel's bottom edge at ~78px from the viewport bottom while the 44px button starts at 82px, so the panel's background/hit area covers the top of the button. The pinned test (TaskDialog.test.tsx:245-254) only asserts the padding string and cannot notice this overlap.",
+      "description": "The docked progress dialog is not stopped before the round background-terminals button: padding-right leaves the panel box, its background and its click area covering the button's column, and with a single task the panel overlaps the top of the button, so the dialog can cover the button (R9 acceptance: both fully visible and do not overlap)."
+    },
+    {
+      "cites": "R12",
+      "severity": "blocking",
+      "file": "src-tauri/src/features/quality/store.rs",
+      "line": 328,
+      "evidence": "`let limit = room.min(MAX_STACK_RULES);` enforces the at-most-20 stack rules per workspace fact, but no test passes more than 4 generated rules to add_stack_rules or stack::generate (quality.rs:1840-1900, 2121, 2377-2439). The only 20 assertion is on the prompt text 'at most 20 rules' (quality.rs:2121), so removing or raising the store's cap would still pass every test.",
+      "description": "The 20-rule cap on generated stack rules has no large-input test; only the prompt wording is asserted, so the enforced limit is unproven."
+    },
+    {
+      "cites": "R12",
+      "severity": "advisory",
+      "file": "src-tauri/tests/quality.rs",
+      "line": 2442,
+      "evidence": "r12_stopped_failed_invalid_not_ready_or_missing_hakiri_leaves_the_mark_unset covers pre-cancel, failed, invalid, empty, not-ready and missing Hakiri; r12_a_saved_starting_step_survives_a_failed_stack_step covers partial save. No test directly exercises an interruption while a Hakiri answer is in flight (the app closing midway); the pre-cancel and between-step tests cover the same store state indirectly.",
+      "description": "The 'closing the app midway' edge case is only covered indirectly by the stopped and between-step tests."
+    }
+  ],
+  "verifications": []
+}

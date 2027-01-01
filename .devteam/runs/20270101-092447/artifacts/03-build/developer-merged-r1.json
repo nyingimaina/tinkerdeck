@@ -1,0 +1,216 @@
+{
+  "summary": "Built slice 1 of revision 3. R9: App.tsx sets --fab-clearance on the shell (FAB_CLEARANCE_PX while shown, 0px otherwise, including zen); TaskStrip .tasks reserves max(12px, var(--fab-clearance, 0px)); TaskDialog .floating panel width and .docked panel padding-right stop before the round button. R10/R11: added shipped rules no-duplicated-code and small-server-limits (both within 300 characters, small-server-limits check carries the high/medium/low grading), and effective() now lets same-id user global and workspace rules win over shipped ones. R12 store part: WorkspaceData.stack_done (JSON stackDone), stack_done(), add_stack_rules() with case-insensitive collision skipping, 20/40 caps, single-commit save and no-room/failed-save behaviour. A1: save_global/delete_global allow a shipped id only when a user global rule with that id already exists, and view_of marks shipped rules overridden by a global shadow. Finished revision 3 of the quality and task UI work. R9 markup/CSS clearance was already present and is covered by tests. R10/R11 built-in rules and the same-id precedence (including keeping a user global rule with a shipped id editable and deletable) were present in the core and stay covered. For R12, added stack.rs with the shared stack probe, extension-count prompt input, the security-exploit and common-mistake prompt, the once-only orchestration after the starting step, bounded saving under the store lock and the 40-rule room handling; starter.rs now exposes probe(), generate_from_probe() and StarterResult.saved; commands.rs answers notNeeded only when neither step is needed and runs stack::generate under the existing permit; QualityTab shows one \u0027Writing workspace rules\u0027 task, reloads rules whenever anything was saved and uses the new success/fallback wording; RulesEditor now says \u0027Replaced by your global rule with the same id.\u0027 when a shipped rule is shadowed by a global rule, keeping the existing workspace wording. TypeScript StarterResult gains saved. Added core tests in tests/quality.rs and UI tests in QualityTab.test.tsx; build, fmt, clippy and targeted tests pass. Built revision 3 (R9 to R12, plus A1). R9: App sets --fab-clearance from the existing showBackgroundFab/zen values, and TaskStrip/TaskDialog padding and width stop before the round button without reserving space when it is hidden. R10/R11: two new shipped rules (no-duplicated-code and small-server-limits with grading carried in its check) added in rules.rs; effective() now lets a same-id user global rule win over a shipped rule. R12: new stack.rs asks Hakiri once per workspace for common security exploits and developer mistakes of its stack, sends only the stack description plus source-extension counts (no source content), saves at most min(20, room under 40) rules under store::lock, skips colliding ids ignoring case, records a separate stackDone flag in the same commit, honours Stop between steps with the same request id, and leaves the mark unset on stop/fail/invalid/empty/not-ready/missing-Hakiri/not-git/no-stack/no-room. starter.rs shares one stack probe between both steps and reports a saved flag; commands.rs asks about both steps without taking the gate only when neither is needed; QualityTab reloads rules whenever result.saved is true and shows the new wording; RulesEditor distinguishes global and workspace overrides. A1: save_global/delete_global allow editing/deleting a same-id global rule, and the Rules view marks it as replaced over the shipped rule. Verified: npm run lint, targeted vitest (106 passed), cargo test quality (81 passed), quality_starter_busy (1 passed), npm run build, cargo fmt --check, cargo clippy -D warnings.",
+  "tests": [
+    {
+      "name": "R9: the strip and both dialog layouts stop before the round button\u0027s clearance",
+      "file": "src/features/tasks/TaskDialog.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: sets the clearance only while the round button shows, and clears it in zen",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: when the round button is not showing, the strip reserves no empty space for it",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "R9: with several tasks running and the dialog open, Stop, the dialog and the round button all stay usable",
+      "file": "src/App.placement.test.tsx",
+      "requirements": [
+        "R9"
+      ]
+    },
+    {
+      "name": "r10_the_dry_rule_is_shipped_on_switchable_and_keeps_saved_choices",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "r10_adding_new_defaults_keeps_the_saved_choices_of_the_earlier_six",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "r10_a_check_sends_the_dry_rule_and_accepts_its_finding",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "r10_a_workspace_or_global_rule_with_the_same_id_wins_over_the_built_in",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R10"
+      ]
+    },
+    {
+      "name": "r11_the_small_server_rule_is_shipped_with_grading_that_reaches_the_model",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R11"
+      ]
+    },
+    {
+      "name": "r12_stack_rules_are_saved_once_with_their_own_done_mark",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_stack_rules_fill_only_the_room_left_under_forty",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_stack_rules_with_no_room_save_nothing_and_keep_the_mark_unset",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_an_answer_whose_ids_all_collide_marks_the_step_done_without_adding",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_a_failed_stack_save_keeps_neither_rules_nor_the_done_mark",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "a1_a_saved_global_rule_with_a_new_shipped_id_still_wins_and_stays_editable",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "A1: a shipped rule replaced by a global rule says so, while a workspace replacement keeps its wording",
+      "file": "src/features/quality/QualityTab.test.tsx",
+      "requirements": [
+        "A1"
+      ]
+    },
+    {
+      "name": "r12_an_open_with_existing_rules_writes_stack_rules_once_beside_the_old_ones",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_a_workspace_with_no_rules_gets_starting_and_stack_rules_in_one_wait",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_an_invalid_starting_answer_never_stops_the_starting_rules_from_being_tried_again",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_a_second_stack_beyond_the_name_cap_is_never_lost",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_a_generated_stack_rule_is_used_by_a_check",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_deleted_or_edited_stack_rules_are_never_restored_by_a_later_open",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_no_room_skips_without_asking_and_runs_on_a_later_open_once_there_is_room",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_stopped_failed_invalid_not_ready_or_missing_hakiri_leaves_the_mark_unset",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_a_saved_starting_step_survives_a_failed_stack_step_and_keeps_the_mark_unset",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_a_stop_between_the_two_steps_is_honoured_with_the_same_request_id",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_not_git_or_no_known_stack_sends_nothing_and_says_why",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "r12_user_edits_while_hakiri_works_are_kept",
+      "file": "src-tauri/tests/quality.rs",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "R12: one task covers the whole wait and the rules reload whenever anything was saved, also after a failed step",
+      "file": "src/features/quality/QualityTab.test.tsx",
+      "requirements": [
+        "R12"
+      ]
+    },
+    {
+      "name": "R12: a generated answer shows the new rules beside the old ones unchanged",
+      "file": "src/features/quality/QualityTab.test.tsx",
+      "requirements": [
+        "R12"
+      ]
+    }
+  ],
+  "kickbacks": []
+}

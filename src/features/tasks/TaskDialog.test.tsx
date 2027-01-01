@@ -184,7 +184,9 @@ describe("progress dialog layout", () => {
   });
 
   it("R2: fits a narrow window, wraps long names and keeps its buttons whole", () => {
-    expect(own(".floating .panel", "width")).toBe("min(360px, calc(100vw - 16px))");
+    expect(own(".floating .panel", "width")).toBe(
+      "min(360px, calc(100vw - 16px - var(--fab-clearance, 0px)))",
+    );
     expect(own(".panel", "box-sizing")).toBe("border-box");
     expect(own(".task", "overflow-wrap")).toBe("anywhere");
     expect(own(".header", "flex")).toBe("none");
@@ -235,6 +237,58 @@ describe("progress dialog: Stop, and strip-only tasks", () => {
     const time = (el: HTMLElement) => /\d+s/.exec(el.textContent ?? "")?.[0];
     expect(time(rows()[0])).toBeDefined();
     expect(time(rows()[0])).toBe(time(within(strip()).getByRole("listitem")));
+  });
+});
+
+describe("round button clearance (R9)", () => {
+  const stripCss = (property: string) => css("tasks/TaskStrip.module.css", ".tasks", property);
+  const fabCss = (selector: string, property: string) =>
+    css("terminals/BackgroundTerminalMenu.module.css", selector, property);
+  it("R9: the strip and both dialog layouts stop before the round button's clearance", () => {
+    expect(own(".floating .panel", "width")).toBe(
+      "min(360px, calc(100vw - 16px - var(--fab-clearance, 0px)))",
+    );
+    // The docked panel's whole box, not just its content, stops before the button's column.
+    expect(own(".docked .panel", "margin-right")).toBe("var(--fab-clearance, 0px)");
+    // Its normal padding stays, including when the button is hidden (clearance 0px).
+    expect(own(".panel", "padding")).toBe("8px 12px");
+    expect(own(".docked .panel", "padding-right")).toBe("");
+    expect(stripCss("padding-right")).toBe("max(12px, var(--fab-clearance, 0px))");
+    // The 0px fallback means a hidden round button reserves no empty space for it.
+    expect(stripCss("padding")).toBe("4px 12px");
+    expect(stripCss("overflow-y")).toBe("auto");
+  });
+
+  it("R9: the clearance covers the round button's column at wide and narrow windows", () => {
+    const tsx: string = readFileSync(`${cwd}/src/features/terminals/BackgroundTerminalMenu.tsx`, "utf8");
+    const clearance = Number(/FAB_CLEARANCE_PX = (\d+)/.exec(tsx)?.[1] ?? NaN);
+    const width = Number(fabCss(".fabAnchor .fabButton", "width").replace("px", ""));
+    const wideRight = Number(fabCss(".fabAnchor", "right").replace("px", ""));
+    const sheet: string = readFileSync(`${cwd}/src/features/terminals/BackgroundTerminalMenu.module.css`, "utf8");
+    const narrowBlock = sheet.split("@media (max-width: 480px)")[1] ?? "";
+    const narrowRight = Number(/\.fabAnchor\s*\{[^}]*right:\s*(\d+)px/.exec(narrowBlock)?.[1] ?? NaN);
+    expect(clearance).toBeGreaterThanOrEqual(wideRight + width);
+    expect(clearance).toBeGreaterThanOrEqual(narrowRight + width);
+  });
+
+  it("R9: with several tasks listed, the docked dialog and the strip keep every Stop button", () => {
+    const cancels = [vi.fn(), vi.fn(), vi.fn()];
+    render(
+      <>
+        <TaskDialog workspaces={workspaces} docked />
+        <TaskStrip workspaces={workspaces} />
+      </>,
+    );
+    cancels.forEach((cancel, i) => start(`t${i}`, `Task ${i}`, "w", cancel));
+    wait(TASK_SHOW_DELAY_MS);
+    expect(dialog()?.parentElement?.className).toMatch(/docked/);
+    expect(rows()).toHaveLength(3);
+    expect(within(strip()).getAllByRole("listitem")).toHaveLength(3);
+    cancels.forEach((_cancel, i) => {
+      const name = `Stop Task ${i}, Shop`;
+      expect(within(rows()[i]).getByRole("button", { name })).toBeVisible();
+      expect(within(strip()).getByRole("button", { name })).toBeVisible();
+    });
   });
 });
 

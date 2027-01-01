@@ -22,7 +22,7 @@ function endWriting(task: TaskHandle, status: StarterResult["status"], notice: s
   else if (status === "skipped") task.done(notice ?? undefined);
   else if (status === "notNeeded") task.quiet();
   else if (status === "cancelled") task.cancelled();
-  else task.failed(notice ?? "Starting rules were not written.");
+  else task.failed(notice ?? "Workspace rules were not written.");
 }
 
 interface Props {
@@ -91,7 +91,7 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
       // arrives too late still shows the rules as written.
       const task = taskRegistry.start({
         key: `rules:${workspaceId}`,
-        label: "Writing starting rules",
+        label: "Writing workspace rules",
         workspaceId,
         cancel: () => {
           task?.say("Stopping…");
@@ -100,18 +100,18 @@ function Workspace({ workspaceId, workspaceName, active }: Required<Props>) {
       });
       task?.say("Run check becomes available when this finishes.");
       taskRef.current = task;
-      const fallback = " The check still runs on the global rules.";
+      const fallback = " The check still runs on the other rules.";
       let message: string | null = null;
       let status: StarterResult["status"] = "failed";
       try {
         const result = await qualityApi.starterRules(workspaceId, id);
         status = result.status;
         if (result.status === "generated") {
-          message = "Hakiri wrote starting rules for this workspace. Read or change them under Rules.";
+          message = "Hakiri wrote rules for this workspace. Read or change them under Rules.";
         } else if (result.status !== "notNeeded") {
-          message = `${result.message ?? "Starting rules were not written."}${fallback}`;
+          message = `${result.message ?? "Workspace rules were not written."}${fallback}`;
         }
-        if (mounted.current && result.status === "generated") setSaved((n) => n + 1);
+        if (mounted.current && result.saved) setSaved((n) => n + 1);
       } catch (e) {
         message = `${errorText(e)}${fallback}`;
       }

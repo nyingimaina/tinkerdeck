@@ -19,7 +19,10 @@ use tinkerdeck_lib::features::quality::commands::{
 use tinkerdeck_lib::features::quality::findings::{count, parse_findings, Finding, MAX_FIX_CHARS};
 use tinkerdeck_lib::features::quality::range::{resolve, Mode, Resolved, MAX_RANGE_FILES};
 use tinkerdeck_lib::features::quality::report::{build, Verdict, MAX_FINDINGS};
-use tinkerdeck_lib::features::quality::rules::{defaults, effective, Rule, RuleInput};
+use tinkerdeck_lib::features::quality::rules::{
+    defaults, effective, Rule, RuleInput, Severity, MAX_RULES_PER_LEVEL,
+};
+use tinkerdeck_lib::features::quality::stack;
 use tinkerdeck_lib::features::quality::starter::{describe_stack, generate, needed, parse_starter};
 use tinkerdeck_lib::features::quality::store::RuleStore;
 use tinkerdeck_lib::features::quality::{
@@ -106,10 +109,28 @@ while ($true) {
   $id = $request.id
   switch ($request.method) {
     'hello' { Send $id ([ordered]@{}) }
-    'setup' { Send $id ([ordered]@{ ready = $true }) }
+    'setup' {
+      if ($cfg.notReady) {
+        Send $id ([ordered]@{ ready = $false; details = $cfg.notReady; nextSteps = @('Sign in to Hakiri') })
+      } else {
+        Send $id ([ordered]@{ ready = $true })
+      }
+    }
     'ask' {
       [System.IO.File]::AppendAllText($cfg.capture, $line + "`n")
+      $count = ([System.IO.File]::ReadAllLines($cfg.capture)).Length
+      $waits = $cfg.waitFor -and ((-not $cfg.waitFrom) -or ($count -ge $cfg.waitFrom))
+      if ($waits -and -not (Test-Path -LiteralPath $cfg.waitFor)) {
+        $deadline = (Get-Date).AddSeconds(20)
+        while (-not (Test-Path -LiteralPath $cfg.waitFor) -and (Get-Date) -lt $deadline) {
+          Start-Sleep -Milliseconds 30
+        }
+      }
       $text = $cfg.text
+      if ($cfg.texts) {
+        $index = [Math]::Min($count - 1, $cfg.texts.Count - 1)
+        $text = $cfg.texts[$index]
+      }
       if ($cfg.failOn -and $line.Contains($cfg.failOn)) { $text = 'not findings' }
       Send $id ([ordered]@{ text = $text })
     }
@@ -133,12 +154,33 @@ impl Stub {
 
     /// Answers `text`, but prose to any request that contains `fail_on`.
     fn failing_on(text: &str, fail_on: &str) -> Stub {
+        Stub::building(serde_json::json!({ "text": text, "failOn": fail_on }))
+    }
+
+    /// Answers each request in turn from `texts`, repeating the last one.
+    fn answering_each(texts: &[&str]) -> Stub {
+        Stub::building(serde_json::json!({ "text": "", "texts": texts }))
+    }
+
+    /// Hakiri reports it is not ready to answer.
+    fn not_ready(details: &str) -> Stub {
+        Stub::building(serde_json::json!({ "text": "", "notReady": details }))
+    }
+
+    /// Answers each request in turn from `texts`, waiting for `gate` before each, so a test can
+    /// change the store while Hakiri is working.
+    fn answering_each_after_gate(texts: &[&str], gate: &Path) -> Stub {
+        Stub::building(serde_json::json!({ "text": "", "texts": texts, "waitFor": gate }))
+    }
+
+    fn building(extra: serde_json::Value) -> Stub {
         let dir = tempdir().expect("stub dir");
         let script = dir.path().join("stub.ps1");
         fs::write(&script, STUB).expect("stub script");
         let config = dir.path().join("config.json");
         let capture = dir.path().join("ask.json");
-        let body = serde_json::json!({ "text": text, "capture": capture, "failOn": fail_on });
+        let mut body = extra;
+        body["capture"] = serde_json::json!(capture);
         fs::write(&config, body.to_string()).expect("stub config");
         Stub {
             _dir: dir,
@@ -1466,4 +1508,1226 @@ fn a3_a_check_has_its_own_slot_beside_the_commit_message() {
     assert_eq!(written.status, "ready", "{written:?}");
     drop(check);
     assert!(admit_check().is_ok());
+}
+
+// ----------------------------------------------------------------- R10, R11 new shipped rules
+
+fn shipped_rule(id: &str) -> Rule {
+    defaults()
+        .into_iter()
+        .find(|rule| rule.id == id)
+        .expect("shipped rule")
+}
+
+fn make_rule(id: &str, text: &str) -> Rule {
+    Rule {
+        id: id.into(),
+        text: text.into(),
+        severity: Severity::Medium,
+        check: "A changed line breaks it.".into(),
+    }
+}
+
+fn asked_prompt(stub: &Stub) -> String {
+    let raw = stub.asked();
+    let line = raw.lines().next().expect("one request");
+    let request: serde_json::Value = serde_json::from_str(line).expect("request");
+    request["params"]["prompt"]
+        .as_str()
+        .expect("prompt")
+        .to_string()
+}
+
+fn asked_requests(stub: &Stub) -> Vec<serde_json::Value> {
+    stub.asked()
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("request"))
+        .collect()
+}
+
+fn asked_system(request: &serde_json::Value) -> String {
+    request["params"]["system"]
+        .as_str()
+        .unwrap_or("")
+        .to_string()
+}
+
+fn asked_text(request: &serde_json::Value) -> String {
+    request["params"]["prompt"]
+        .as_str()
+        .unwrap_or("")
+        .to_string()
+}
+
+#[test]
+fn r10_the_dry_rule_is_shipped_on_switchable_and_keeps_saved_choices() {
+    let all = defaults();
+    assert_eq!(all.len(), 8);
+    let dry = shipped_rule("no-duplicated-code");
+    assert_eq!(dry.severity, Severity::Medium);
+    assert!(dry.text.contains("DRY"), "{}", dry.text);
+    assert!(dry.text.contains("comment"), "{}", dry.text);
+    assert!(dry.text.to_lowercase().contains("reason"), "{}", dry.text);
+    assert!(dry.check.contains("duplicate"), "{}", dry.check);
+    assert!(dry.check.contains("real reason"), "{}", dry.check);
+    assert!(dry.text.chars().count() <= 300);
+    assert!(dry.check.chars().count() <= 300);
+
+    let dir = tempdir().expect("dir");
+    let w = known(&["w1"]);
+    let view = rules_view(dir.path(), &w, "w1").expect("view");
+    let listed = view
+        .defaults
+        .iter()
+        .find(|d| d.rule.id == "no-duplicated-code")
+        .expect("listed");
+    assert!(listed.enabled);
+    assert!(!listed.overridden);
+
+    let off = set_default_enabled(dir.path(), &w, "w1", "no-duplicated-code", false).expect("off");
+    assert!(
+        !off.defaults
+            .iter()
+            .find(|d| d.rule.id == "no-duplicated-code")
+            .expect("listed")
+            .enabled
+    );
+    let restart = rules_view(dir.path(), &w, "w1").expect("view again");
+    assert!(
+        !restart
+            .defaults
+            .iter()
+            .find(|d| d.rule.id == "no-duplicated-code")
+            .expect("listed")
+            .enabled
+    );
+    assert!(!ids(&RuleStore::load(dir.path()).effective("w1"))
+        .contains(&"no-duplicated-code".to_string()));
+    set_default_enabled(dir.path(), &w, "w1", "no-duplicated-code", true).expect("on");
+    assert!(ids(&RuleStore::load(dir.path()).effective("w1"))
+        .contains(&"no-duplicated-code".to_string()));
+}
+
+#[test]
+fn r10_adding_new_defaults_keeps_the_saved_choices_of_the_earlier_six() {
+    let dir = tempdir().expect("dir");
+    fs::write(
+        dir.path().join("quality-rules.json"),
+        r#"{"version":1,"disabledDefaults":["no-debug-leftovers"],"workspaces":{"w1":{"rules":[],"starterDone":true}}}"#,
+    )
+    .expect("file");
+    let w = known(&["w1"]);
+    let view = rules_view(dir.path(), &w, "w1").expect("view");
+    assert_eq!(view.defaults.len(), 8);
+    let by_id = |id: &str| {
+        view.defaults
+            .iter()
+            .find(|d| d.rule.id == id)
+            .expect("rule")
+    };
+    assert!(!by_id("no-debug-leftovers").enabled);
+    for id in [
+        "no-hardcoded-secrets",
+        "no-swallowed-errors",
+        "no-injection",
+        "no-unbounded-work",
+        "no-unreleased-resources",
+        "no-duplicated-code",
+        "small-server-limits",
+    ] {
+        assert!(by_id(id).enabled, "{id} is switched on");
+    }
+    let active = RuleStore::load(dir.path()).effective("w1");
+    assert!(!ids(&active).contains(&"no-debug-leftovers".to_string()));
+    assert!(ids(&active).contains(&"no-duplicated-code".to_string()));
+    assert!(ids(&active).contains(&"small-server-limits".to_string()));
+}
+
+#[test]
+fn r10_a_check_sends_the_dry_rule_and_accepts_its_finding() {
+    let repo = repo_with("a.rs");
+    write(repo.path(), "a.rs", "one\ntwo\n");
+    let dry = shipped_rule("no-duplicated-code");
+    let found = Stub::answering(
+        r#"{"findings":[{"rule":"no-duplicated-code","file":"a.rs","line":2,"severity":"medium","reason":"Line repeats code above."}]}"#,
+    );
+    let result = run_check(&CheckArgs {
+        root: repo.path(),
+        mode: &Mode::Uncommitted,
+        rules: &defaults(),
+        request_id: "r10-found",
+        accept_secrets: false,
+        tool: None,
+        model: None,
+        spawner: &found.spawner(),
+    });
+    assert_eq!(result.status, "done", "{:?}", result.message);
+    assert_eq!(result.findings.len(), 1);
+    assert_eq!(result.findings[0].rule_id, "no-duplicated-code");
+    let prompt = asked_prompt(&found);
+    assert!(prompt.contains(&dry.text), "rule wording reaches the model");
+    assert!(prompt.contains(&dry.check), "rule check reaches the model");
+    assert!(
+        prompt.contains("bare label"),
+        "the bare-label example reaches the model"
+    );
+
+    let quiet = Stub::answering(r#"{"findings":[]}"#);
+    let none = run_check(&CheckArgs {
+        root: repo.path(),
+        mode: &Mode::Uncommitted,
+        rules: &defaults(),
+        request_id: "r10-quiet",
+        accept_secrets: false,
+        tool: None,
+        model: None,
+        spawner: &quiet.spawner(),
+    });
+    assert_eq!(none.status, "done", "{:?}", none.message);
+    assert!(none.findings.is_empty());
+}
+
+#[test]
+fn r10_a_workspace_or_global_rule_with_the_same_id_wins_over_the_built_in() {
+    let dir = tempdir().expect("dir");
+    let w = known(&["w1"]);
+    let own = input(
+        "no-duplicated-code",
+        "Our own DRY rule.",
+        "high",
+        "Our own check.",
+    );
+    let view = save_rule(dir.path(), &w, "workspace", "w1", None, &own).expect("own");
+    assert!(
+        view.defaults
+            .iter()
+            .find(|d| d.rule.id == "no-duplicated-code")
+            .expect("listed")
+            .overridden
+    );
+    let active = RuleStore::load(dir.path()).effective("w1");
+    let matching: Vec<_> = active
+        .iter()
+        .filter(|r| r.id.eq_ignore_ascii_case("no-duplicated-code"))
+        .collect();
+    assert_eq!(matching.len(), 1);
+    assert_eq!(matching[0].text, "Our own DRY rule.");
+
+    let dir = tempdir().expect("dir");
+    fs::write(
+        dir.path().join("quality-rules.json"),
+        r#"{"version":1,"globalRules":[{"id":"SMALL-SERVER-LIMITS","text":"Our global limit rule.","severity":"low","check":"Our check."}]}"#,
+    )
+    .expect("file");
+    let store = RuleStore::load(dir.path());
+    let active = store.effective("w1");
+    let matching: Vec<_> = active
+        .iter()
+        .filter(|r| r.id.eq_ignore_ascii_case("small-server-limits"))
+        .collect();
+    assert_eq!(matching.len(), 1);
+    assert_eq!(matching[0].id, "SMALL-SERVER-LIMITS");
+    assert_eq!(matching[0].text, "Our global limit rule.");
+    let view = rules_view(dir.path(), &w, "w1").expect("view");
+    assert!(
+        view.defaults
+            .iter()
+            .find(|d| d.rule.id == "small-server-limits")
+            .expect("listed")
+            .overridden
+    );
+}
+
+#[test]
+fn r11_the_small_server_rule_is_shipped_with_grading_that_reaches_the_model() {
+    let rule = shipped_rule("small-server-limits");
+    assert_eq!(rule.severity, Severity::Medium);
+    for part in [
+        "1,000,000",
+        "2 GB",
+        "EC2",
+        "input/output",
+        "network calls",
+        "async",
+        "loops",
+        "no-unbounded-work",
+    ] {
+        assert!(rule.text.contains(part), "missing {part}: {}", rule.text);
+    }
+    for part in [
+        "severity by effect",
+        "high =",
+        "medium =",
+        "low =",
+        "run out of memory or connections",
+    ] {
+        assert!(rule.check.contains(part), "missing {part}: {}", rule.check);
+    }
+    assert!(rule.text.chars().count() <= 300);
+    assert!(rule.check.chars().count() <= 300);
+
+    let dir = tempdir().expect("dir");
+    let w = known(&["w1"]);
+    let view = rules_view(dir.path(), &w, "w1").expect("view");
+    let listed = view
+        .defaults
+        .iter()
+        .find(|d| d.rule.id == "small-server-limits")
+        .expect("listed");
+    assert!(listed.enabled);
+    set_default_enabled(dir.path(), &w, "w1", "small-server-limits", false).expect("off");
+    assert!(!ids(&RuleStore::load(dir.path()).effective("w1"))
+        .contains(&"small-server-limits".to_string()));
+
+    let repo = repo_with("a.rs");
+    write(repo.path(), "a.rs", "one\ntwo\n");
+    for (severity, wanted) in [
+        ("high", Severity::High),
+        ("medium", Severity::Medium),
+        ("low", Severity::Low),
+    ] {
+        let answer = format!(
+            r#"{{"findings":[{{"rule":"small-server-limits","file":"a.rs","line":2,"severity":"{severity}","reason":"Loads all rows into memory."}}]}}"#
+        );
+        let stub = Stub::answering(&answer);
+        let request_id = format!("r11-{severity}");
+        let result = run_check(&CheckArgs {
+            root: repo.path(),
+            mode: &Mode::Uncommitted,
+            rules: &defaults(),
+            request_id: &request_id,
+            accept_secrets: false,
+            tool: None,
+            model: None,
+            spawner: &stub.spawner(),
+        });
+        assert_eq!(result.status, "done", "{severity}: {:?}", result.message);
+        assert_eq!(result.findings.len(), 1);
+        assert_eq!(result.findings[0].severity, wanted);
+        let json = serde_json::to_value(&result.findings[0]).expect("json");
+        assert_eq!(json["severity"], severity);
+        assert!(json.get("score").is_none(), "no numeric score");
+        let prompt = asked_prompt(&stub);
+        assert!(
+            prompt.contains(&rule.text),
+            "rule wording reaches the model"
+        );
+        assert!(
+            prompt.contains(&rule.check),
+            "the grading reaches the model: {prompt}"
+        );
+    }
+}
+
+#[test]
+fn r12_stack_rules_are_saved_once_with_their_own_done_mark() {
+    let dir = tempdir().expect("dir");
+    let w = known(&["w1"]);
+    save_rule(dir.path(), &w, "workspace", "w1", None, &ok_input("mine")).expect("own");
+    save_rule(
+        dir.path(),
+        &w,
+        "global",
+        "w1",
+        None,
+        &ok_input("global-rule"),
+    )
+    .expect("global");
+    let mut store = RuleStore::load(dir.path());
+    assert!(!store.stack_done("w1"));
+
+    let added = store
+        .add_stack_rules(
+            "w1",
+            vec![
+                make_rule("no-duplicated-code", "Shipped id is left out."),
+                make_rule("GLOBAL-RULE", "Global id is left out."),
+                make_rule("MINE", "Workspace id is left out."),
+                make_rule("stack-one", "First stack rule."),
+                make_rule("STACK-ONE", "Duplicate inside the answer."),
+                make_rule("stack-two", "Second stack rule."),
+            ],
+        )
+        .expect("stack rules");
+    assert_eq!(added, 2);
+    assert!(store.stack_done("w1"));
+    assert!(!store.starter_done("w1"));
+    assert_eq!(
+        ids(store.workspace_rules("w1")),
+        vec![
+            "mine".to_string(),
+            "stack-one".to_string(),
+            "stack-two".to_string()
+        ]
+    );
+
+    let reloaded = RuleStore::load(dir.path());
+    assert!(reloaded.stack_done("w1"));
+    assert_eq!(
+        ids(reloaded.workspace_rules("w1")),
+        vec![
+            "mine".to_string(),
+            "stack-one".to_string(),
+            "stack-two".to_string()
+        ]
+    );
+    let text = fs::read_to_string(dir.path().join("quality-rules.json")).expect("file");
+    assert!(text.contains("\"stackDone\": true"), "{text}");
+    assert!(text.contains("\"starterDone\": false"), "{text}");
+}
+
+#[test]
+fn r12_stack_rules_fill_only_the_room_left_under_forty() {
+    let dir = tempdir().expect("dir");
+    let existing: Vec<Rule> = (0..38)
+        .map(|n| make_rule(&format!("own-{n}"), "Existing rule."))
+        .collect();
+    let file = serde_json::json!({
+        "version": 1,
+        "globalRules": [],
+        "disabledDefaults": [],
+        "workspaces": { "w1": { "rules": existing, "starterDone": true, "stackDone": false } }
+    });
+    fs::write(dir.path().join("quality-rules.json"), file.to_string()).expect("file");
+    let mut store = RuleStore::load(dir.path());
+    assert!(!store.stack_done("w1"));
+    let generated = vec![
+        make_rule("own-0", "Collides with an existing rule."),
+        make_rule("fresh-1", "First fresh."),
+        make_rule("fresh-2", "Second fresh."),
+        make_rule("fresh-3", "Third fresh."),
+    ];
+    assert_eq!(store.add_stack_rules("w1", generated), Ok(2));
+    let rules = store.workspace_rules("w1");
+    assert_eq!(rules.len(), 40);
+    assert_eq!(rules[38].id, "fresh-1");
+    assert_eq!(rules[39].id, "fresh-2");
+    assert!(store.stack_done("w1"));
+}
+
+#[test]
+fn r12_at_most_twenty_stack_rules_are_saved_from_a_larger_answer() {
+    let dir = tempdir().expect("dir");
+    let mut store = RuleStore::load(dir.path());
+    let generated: Vec<Rule> = (0..100)
+        .map(|n| make_rule(&format!("stack-{n}"), "Generated rule."))
+        .collect();
+    assert_eq!(store.add_stack_rules("w1", generated), Ok(20));
+    let reloaded = RuleStore::load(dir.path());
+    let rules = reloaded.workspace_rules("w1");
+    assert_eq!(rules.len(), 20);
+    assert_eq!(rules[19].id, "stack-19");
+    assert!(reloaded.stack_done("w1"));
+}
+
+#[test]
+fn r12_stack_rules_with_no_room_save_nothing_and_keep_the_mark_unset() {
+    let dir = tempdir().expect("dir");
+    let existing: Vec<Rule> = (0..40)
+        .map(|n| make_rule(&format!("own-{n}"), "Existing rule."))
+        .collect();
+    let file = serde_json::json!({
+        "version": 1,
+        "workspaces": { "w1": { "rules": existing, "starterDone": true, "stackDone": false } }
+    });
+    let original = file.to_string();
+    fs::write(dir.path().join("quality-rules.json"), &original).expect("file");
+    let mut store = RuleStore::load(dir.path());
+    assert_eq!(
+        store.add_stack_rules("w1", vec![make_rule("fresh", "Would not fit.")]),
+        Ok(0)
+    );
+    assert!(!store.stack_done("w1"));
+    assert_eq!(store.workspace_rules("w1").len(), 40);
+    assert_eq!(
+        fs::read_to_string(dir.path().join("quality-rules.json")).expect("file"),
+        original
+    );
+}
+
+#[test]
+fn r12_an_answer_whose_ids_all_collide_marks_the_step_done_without_adding() {
+    let dir = tempdir().expect("dir");
+    let mut store = RuleStore::load(dir.path());
+    let added = store
+        .add_stack_rules(
+            "w1",
+            vec![
+                make_rule("NO-DUPLICATED-CODE", "Shipped."),
+                make_rule("small-server-limits", "Shipped too."),
+            ],
+        )
+        .expect("saved");
+    assert_eq!(added, 0);
+    assert!(store.stack_done("w1"));
+    assert!(store.workspace_rules("w1").is_empty());
+}
+
+#[test]
+fn r12_a_failed_stack_save_keeps_neither_rules_nor_the_done_mark() {
+    let dir = tempdir().expect("dir");
+    let file = dir.path().join("quality-rules.json");
+    let original = r#"{"globalRules":[{"id":"bad","text":"t"}]}"#;
+    fs::write(&file, original).expect("file");
+    let mut store = RuleStore::load(dir.path());
+    let err = store
+        .add_stack_rules("w1", vec![make_rule("fresh", "A stack rule.")])
+        .expect_err("refused");
+    assert!(err.contains("Nothing was saved"), "{err}");
+    assert!(!store.stack_done("w1"));
+    assert!(store.workspace_rules("w1").is_empty());
+    assert_eq!(fs::read_to_string(&file).expect("file"), original);
+}
+
+#[test]
+fn a1_a_saved_global_rule_with_a_new_shipped_id_still_wins_and_stays_editable() {
+    let dir = tempdir().expect("dir");
+    let w = known(&["w1"]);
+    fs::write(
+        dir.path().join("quality-rules.json"),
+        r#"{"version":1,"globalRules":[
+            {"id":"no-duplicated-code","text":"My own copy rule.","severity":"low","check":"My check."},
+            {"id":"small-server-limits","text":"My own limit rule.","severity":"low","check":"My check."}
+        ]}"#,
+    )
+    .expect("file");
+    for id in ["no-duplicated-code", "small-server-limits"] {
+        let active = RuleStore::load(dir.path()).effective("w1");
+        let matching: Vec<_> = active
+            .iter()
+            .filter(|r| r.id.eq_ignore_ascii_case(id))
+            .collect();
+        assert_eq!(matching.len(), 1, "{id}");
+        assert!(matching[0].text.starts_with("My own"), "{id}");
+        let view = rules_view(dir.path(), &w, "w1").expect("view");
+        let shipped = view
+            .defaults
+            .iter()
+            .find(|d| d.rule.id == id)
+            .expect("shipped");
+        assert!(
+            shipped.overridden,
+            "{id} says replaced by the user global rule"
+        );
+    }
+    for (id, new_text) in [
+        ("no-duplicated-code", "Edited duplicate rule."),
+        ("small-server-limits", "Edited limit rule."),
+    ] {
+        let edit = input(id, new_text, "high", "Edited check.");
+        let view =
+            save_rule(dir.path(), &w, "global", "w1", Some(id), &edit).expect("edit allowed");
+        let global = view
+            .global
+            .iter()
+            .find(|g| g.rule.id == id)
+            .expect("global rule");
+        assert_eq!(global.rule.text, new_text);
+    }
+    for id in ["no-duplicated-code", "small-server-limits"] {
+        delete_rule(dir.path(), &w, "global", "w1", id).expect("delete allowed");
+        let active = RuleStore::load(dir.path()).effective("w1");
+        let matching: Vec<_> = active
+            .iter()
+            .filter(|r| r.id.eq_ignore_ascii_case(id))
+            .collect();
+        assert_eq!(matching.len(), 1, "{id} falls back to the built-in");
+        assert_ne!(matching[0].text, "My own copy rule.");
+        let view = rules_view(dir.path(), &w, "w1").expect("view");
+        assert!(
+            !view
+                .defaults
+                .iter()
+                .find(|d| d.rule.id == id)
+                .expect("shipped")
+                .overridden
+        );
+        assert!(
+            delete_rule(dir.path(), &w, "global", "w1", id).is_err(),
+            "{id} is shipped again"
+        );
+        let add = save_rule(dir.path(), &w, "global", "w1", None, &ok_input(id));
+        assert!(add.is_err(), "{id} cannot be added as a new global rule");
+    }
+}
+
+// ---------------------------------------------------------- R12 stack security rules
+
+fn rules_json_answer(pairs: &[(&str, &str)]) -> String {
+    let rules: Vec<serde_json::Value> = pairs
+        .iter()
+        .map(|(id, text)| {
+            serde_json::json!({
+                "id": id,
+                "text": text,
+                "severity": "medium",
+                "check": "A changed line breaks it."
+            })
+        })
+        .collect();
+    serde_json::json!({ "rules": rules }).to_string()
+}
+
+fn workspace_store(workspace: serde_json::Value) -> (TempDir, Vec<String>) {
+    let dir = tempdir().expect("dir");
+    let file = serde_json::json!({ "version": 1, "workspaces": { "w1": workspace } });
+    fs::write(dir.path().join("quality-rules.json"), file.to_string()).expect("file");
+    (dir, known(&["w1"]))
+}
+
+#[test]
+fn r12_an_open_with_existing_rules_writes_stack_rules_once_beside_the_old_ones() {
+    let repo = repo_with("a.rs");
+    write(repo.path(), "package.json", "{\"name\":\"x\"}\n");
+    write(repo.path(), "app.py", "print('hello')\n");
+    git(repo.path(), &["add", "."]);
+    git(repo.path(), &["commit", "-q", "-m", "stack"]);
+    write(repo.path(), "a.rs", "CONFIDENTIAL_SOURCE_BODY\n");
+    // A starter-done mark must not count as done for the stack step.
+    let (cfg, _) = workspace_store(serde_json::json!({
+        "rules": [make_rule("mine", "Old rule.")],
+        "starterDone": true,
+        "stackDone": false
+    }));
+    let stub = Stub::answering(&rules_json_answer(&[
+        ("no-eval-input", "Never evaluate user input."),
+        ("a01-check-errors", "Check every fallible call."),
+    ]));
+    let result = stack::generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r12-existing",
+        None,
+        None,
+        &stub.spawner(),
+    );
+    assert_eq!(result.status, "generated", "{:?}", result.message);
+    assert!(result.saved);
+    assert_eq!(stub.requests(), 1);
+    let store = RuleStore::load(cfg.path());
+    assert!(store.stack_done("w1"));
+    assert!(store.starter_done("w1"));
+    assert_eq!(
+        ids(store.workspace_rules("w1")),
+        vec![
+            "mine".to_string(),
+            "no-eval-input".to_string(),
+            "a01-check-errors".to_string()
+        ]
+    );
+    assert_eq!(store.workspace_rules("w1")[0].text, "Old rule.");
+
+    let asked = asked_requests(&stub);
+    let system = asked_system(&asked[0]);
+    assert!(
+        system.contains("most common security exploits and developer mistakes"),
+        "{system}"
+    );
+    assert!(
+        system.contains("both problems particular to each language"),
+        "{system}"
+    );
+    assert!(
+        system.contains("problems common to all programming"),
+        "{system}"
+    );
+    assert!(system.contains("every stack present"), "{system}");
+    assert!(system.contains("at most 20 rules"), "{system}");
+    let prompt = asked_text(&asked[0]);
+    assert!(prompt.contains("Files:"), "{prompt}");
+    assert!(prompt.contains("package.json"), "{prompt}");
+    assert!(
+        prompt.contains("rs=2") && prompt.contains("py=1"),
+        "{prompt}"
+    );
+    assert!(
+        !prompt.contains("CONFIDENTIAL_SOURCE_BODY"),
+        "no source content sent"
+    );
+}
+
+#[test]
+fn r12_a_workspace_with_no_rules_gets_starting_and_stack_rules_in_one_wait() {
+    let repo = repo_with("a.rs");
+    let cfg = tempdir().expect("cfg");
+    let stub = Stub::answering_each(&[
+        &rules_json_answer(&[("start-one", "Starting rule.")]),
+        &rules_json_answer(&[("stack-one", "Security rule.")]),
+    ]);
+    let first = stack::generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r12-both",
+        None,
+        None,
+        &stub.spawner(),
+    );
+    assert_eq!(first.status, "generated", "{:?}", first.message);
+    assert!(first.saved);
+    assert_eq!(stub.requests(), 2);
+    let asked = asked_requests(&stub);
+    assert!(asked_system(&asked[0]).contains("starting set of code quality rules"));
+    assert!(asked_system(&asked[1]).contains("most common security exploits"));
+    let store = RuleStore::load(cfg.path());
+    assert!(store.starter_done("w1"));
+    assert!(store.stack_done("w1"));
+    assert_eq!(
+        ids(store.workspace_rules("w1")),
+        vec!["start-one".to_string(), "stack-one".to_string()]
+    );
+    assert_eq!(ids(&first.rules), ids(store.workspace_rules("w1")));
+
+    // Opening again, even after a restart, writes nothing.
+    let again = stack::generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r12-both-again",
+        None,
+        None,
+        &stub.spawner(),
+    );
+    assert_eq!(again.status, "notNeeded");
+    assert!(!again.saved);
+    assert_eq!(stub.requests(), 2);
+}
+
+#[test]
+fn r12_an_invalid_starting_answer_never_stops_the_starting_rules_from_being_tried_again() {
+    let repo = repo_with("a.rs");
+    let cfg = tempdir().expect("cfg");
+    let bad = Stub::answering("not json");
+    let failed = stack::generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r12-bad-starter",
+        None,
+        None,
+        &bad.spawner(),
+    );
+    assert_eq!(failed.status, "failed", "{:?}", failed.message);
+    assert!(!failed.saved);
+    assert_eq!(bad.requests(), 1, "the stack step was not asked");
+    let store = RuleStore::load(cfg.path());
+    assert!(store.workspace_rules("w1").is_empty());
+    assert!(!store.starter_done("w1"));
+    assert!(!store.stack_done("w1"));
+
+    let working = Stub::answering_each(&[
+        &rules_json_answer(&[("start-one", "Starting rule.")]),
+        &rules_json_answer(&[("stack-one", "Security rule.")]),
+    ]);
+    let next = stack::generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r12-bad-starter-retry",
+        None,
+        None,
+        &working.spawner(),
+    );
+    assert_eq!(next.status, "generated", "{:?}", next.message);
+    assert_eq!(working.requests(), 2);
+}
+
+#[test]
+fn r12_a_second_stack_beyond_the_name_cap_is_never_lost() {
+    let repo = tempdir().expect("repo");
+    git(repo.path(), &["init", "-q", "-b", "main"]);
+    git(repo.path(), &["config", "user.name", "Test"]);
+    git(repo.path(), &["config", "user.email", "test@example.com"]);
+    git(repo.path(), &["config", "commit.gpgsign", "false"]);
+    write(repo.path(), "package.json", "password=hunter2\n");
+    for n in 0..305 {
+        write(repo.path(), &format!("aaa{n:03}.rs"), "fn main() {}\n");
+    }
+    write(repo.path(), "zzz.py", "print('second stack')\n");
+    git(repo.path(), &["add", "."]);
+    git(repo.path(), &["commit", "-q", "-m", "many"]);
+
+    let (cfg, _) = workspace_store(serde_json::json!({
+        "rules": [],
+        "starterDone": true,
+        "stackDone": false
+    }));
+    let stub = Stub::answering(&rules_json_answer(&[("stack-one", "Security rule.")]));
+    let result = stack::generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r12-two-stacks",
+        None,
+        None,
+        &stub.spawner(),
+    );
+    assert_eq!(result.status, "generated", "{:?}", result.message);
+    assert_eq!(stub.requests(), 1);
+    let asked = asked_requests(&stub);
+    let prompt = asked_text(&asked[0]);
+    assert!(
+        prompt.contains("rs=305"),
+        "all rust files counted: {prompt}"
+    );
+    assert!(
+        prompt.contains("py=1"),
+        "the second stack still reaches Hakiri: {prompt}"
+    );
+    assert!(
+        prompt.contains("content withheld"),
+        "secret manifest withheld: {prompt}"
+    );
+    assert!(!prompt.contains("hunter2"), "secret value never sent");
+    assert!(!prompt.contains("fn main"), "no source content sent");
+}
+
+#[test]
+fn r12_a_generated_stack_rule_is_used_by_a_check() {
+    let repo = repo_with("a.rs");
+    write(repo.path(), "a.rs", "one\ntwo\n");
+    let (cfg, _) = workspace_store(serde_json::json!({
+        "rules": [make_rule("mine", "Old rule.")],
+        "starterDone": true,
+        "stackDone": false
+    }));
+    let stub = Stub::answering(&rules_json_answer(&[(
+        "no-eval-input",
+        "Never evaluate user input.",
+    )]));
+    let saved = stack::generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r12-check-save",
+        None,
+        None,
+        &stub.spawner(),
+    );
+    assert_eq!(saved.status, "generated", "{:?}", saved.message);
+
+    let rules = RuleStore::load(cfg.path()).effective("w1");
+    let found = Stub::answering(
+        r#"{"findings":[{"rule":"no-eval-input","file":"a.rs","line":2,"severity":"high","reason":"Evaluates user text."}]}"#,
+    );
+    let result = run_check(&CheckArgs {
+        root: repo.path(),
+        mode: &Mode::Uncommitted,
+        rules: &rules,
+        request_id: "r12-check",
+        accept_secrets: false,
+        tool: None,
+        model: None,
+        spawner: &found.spawner(),
+    });
+    assert_eq!(result.status, "done", "{:?}", result.message);
+    assert_eq!(result.findings.len(), 1);
+    assert_eq!(result.findings[0].rule_id, "no-eval-input");
+    assert_eq!(result.findings[0].severity, Severity::High);
+    assert!(asked_prompt(&found).contains("Never evaluate user input."));
+}
+
+#[test]
+fn r12_deleted_or_edited_stack_rules_are_never_restored_by_a_later_open() {
+    let repo = repo_with("a.rs");
+    let (cfg, w) = workspace_store(serde_json::json!({
+        "rules": [],
+        "starterDone": true,
+        "stackDone": false
+    }));
+    let stub = Stub::answering(&rules_json_answer(&[
+        ("keep-edited", "Original stack rule."),
+        ("to-delete", "Will be deleted."),
+    ]));
+    let first = stack::generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r12-edit-first",
+        None,
+        None,
+        &stub.spawner(),
+    );
+    assert_eq!(first.status, "generated", "{:?}", first.message);
+    let edit = input("keep-edited", "My edited wording.", "high", "My check.");
+    save_rule(
+        cfg.path(),
+        &w,
+        "workspace",
+        "w1",
+        Some("keep-edited"),
+        &edit,
+    )
+    .expect("edit");
+    delete_rule(cfg.path(), &w, "workspace", "w1", "to-delete").expect("delete");
+    // The stack changes, yet nothing is written again.
+    write(repo.path(), "main.py", "print('new stack')\n");
+    git(repo.path(), &["add", "."]);
+    git(repo.path(), &["commit", "-q", "-m", "stack change"]);
+    let quiet = Stub::answering(&rules_json_answer(&[("fresh", "Should never be saved.")]));
+    let again = stack::generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r12-edit-again",
+        None,
+        None,
+        &quiet.spawner(),
+    );
+    assert_eq!(again.status, "notNeeded");
+    assert_eq!(quiet.requests(), 0);
+    let mut store = RuleStore::load(cfg.path());
+    assert_eq!(
+        ids(store.workspace_rules("w1")),
+        vec!["keep-edited".to_string()]
+    );
+    assert_eq!(store.workspace_rules("w1")[0].text, "My edited wording.");
+    assert!(store
+        .add_stack_rules("w1", vec![make_rule("fresh", "No.")])
+        .is_err());
+}
+
+#[test]
+fn r12_no_room_skips_without_asking_and_runs_on_a_later_open_once_there_is_room() {
+    let repo = repo_with("a.rs");
+    let initial: Vec<Rule> = (0..MAX_RULES_PER_LEVEL)
+        .map(|n| make_rule(&format!("own-{n}"), "Existing rule."))
+        .collect();
+    let (cfg, w) = workspace_store(serde_json::json!({
+        "rules": initial,
+        "starterDone": true,
+        "stackDone": false
+    }));
+    let stub = Stub::answering(&rules_json_answer(&[
+        ("fresh-1", "First fresh."),
+        ("fresh-2", "Second fresh."),
+        ("fresh-3", "Third fresh."),
+        ("fresh-4", "Fourth fresh."),
+    ]));
+    let full = stack::generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r12-full",
+        None,
+        None,
+        &stub.spawner(),
+    );
+    assert_eq!(full.status, "skipped", "{:?}", full.message);
+    assert!(!full.saved);
+    let message = full.message.clone().expect("why");
+    assert!(message.contains("40 rules"), "{message}");
+    assert!(message.contains("once one is deleted"), "{message}");
+    assert_eq!(stub.requests(), 0, "Hakiri is not asked with no room");
+    let store = RuleStore::load(cfg.path());
+    assert!(!store.stack_done("w1"));
+    assert_eq!(store.workspace_rules("w1").len(), MAX_RULES_PER_LEVEL);
+
+    for id in ["own-0", "own-1"] {
+        delete_rule(cfg.path(), &w, "workspace", "w1", id).expect("delete");
+    }
+    let next = stack::generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r12-room",
+        None,
+        None,
+        &stub.spawner(),
+    );
+    assert_eq!(next.status, "generated", "{:?}", next.message);
+    assert!(next.saved);
+    assert_eq!(stub.requests(), 1);
+    let asked = asked_requests(&stub);
+    assert!(
+        asked_system(&asked[0]).contains("at most 2 rules"),
+        "only as many as fit: {}",
+        asked_system(&asked[0])
+    );
+    let store = RuleStore::load(cfg.path());
+    assert!(store.stack_done("w1"));
+    let rules = store.workspace_rules("w1");
+    assert_eq!(rules.len(), MAX_RULES_PER_LEVEL);
+    assert_eq!(rules[38].id, "fresh-1");
+    assert_eq!(rules[39].id, "fresh-2");
+}
+
+#[test]
+fn r12_stopped_failed_invalid_not_ready_or_missing_hakiri_leaves_the_mark_unset() {
+    let repo = repo_with("a.rs");
+    let review = |cfg: &Path, id: &str, spawner: &Spawner| {
+        stack::generate(cfg, "w1", repo.path(), id, None, None, spawner)
+    };
+    let existing = || {
+        workspace_store(serde_json::json!({
+            "rules": [make_rule("mine", "Old rule.")],
+            "starterDone": true,
+            "stackDone": false
+        }))
+        .0
+    };
+
+    // Invalid and empty answers.
+    for (id, answer) in [
+        ("r12-invalid", "here are some rules"),
+        ("r12-empty", r#"{"rules":[]}"#),
+    ] {
+        let cfg = existing();
+        let stub = Stub::answering(answer);
+        let result = review(cfg.path(), id, &stub.spawner());
+        assert_eq!(result.status, "failed", "{id}: {:?}", result.message);
+        assert!(!result.saved);
+        let store = RuleStore::load(cfg.path());
+        assert!(!store.stack_done("w1"), "{id}");
+        assert_eq!(ids(store.workspace_rules("w1")), vec!["mine".to_string()]);
+    }
+
+    // Hakiri not ready, and Hakiri not installed.
+    let cfg = existing();
+    let not_ready = Stub::not_ready("Sign in to Hakiri first.");
+    let result = review(cfg.path(), "r12-not-ready", &not_ready.spawner());
+    assert_eq!(result.status, "notReady", "{:?}", result.message);
+    assert!(result.message.unwrap_or_default().contains("Sign in"));
+    assert!(!RuleStore::load(cfg.path()).stack_done("w1"));
+    assert_eq!(not_ready.requests(), 0, "not ready never asks");
+
+    let missing = Spawner::hakiri(&repo.path().join("no-such-hakiri.exe"));
+    let result = review(cfg.path(), "r12-missing", &missing);
+    assert_eq!(result.status, "failed", "{:?}", result.message);
+    assert!(!RuleStore::load(cfg.path()).stack_done("w1"));
+
+    // Stopped.
+    let cfg = existing();
+    let stub = Stub::answering(&rules_json_answer(&[("never", "Stopped answer.")]));
+    session::global().cancel("r12-stop");
+    let result = review(cfg.path(), "r12-stop", &stub.spawner());
+    assert_eq!(result.status, "cancelled", "{:?}", result.message);
+    assert!(!result.saved);
+    assert!(!RuleStore::load(cfg.path()).stack_done("w1"));
+    assert_eq!(stub.requests(), 0);
+}
+
+#[test]
+fn r12_a_saved_starting_step_survives_a_failed_stack_step_and_keeps_the_mark_unset() {
+    let repo = repo_with("a.rs");
+    let cfg = tempdir().expect("cfg");
+    let stub = Stub::answering_each(&[
+        &rules_json_answer(&[("start-one", "Starting rule.")]),
+        "not json",
+    ]);
+    let first = stack::generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r12-half",
+        None,
+        None,
+        &stub.spawner(),
+    );
+    assert_eq!(first.status, "failed", "{:?}", first.message);
+    assert!(first.saved, "something was saved in this run");
+    let message = first.message.clone().expect("message");
+    assert!(
+        message.contains("Starting rules were written, but security rules were not."),
+        "{message}"
+    );
+    let store = RuleStore::load(cfg.path());
+    assert_eq!(
+        ids(store.workspace_rules("w1")),
+        vec!["start-one".to_string()]
+    );
+    assert!(store.starter_done("w1"));
+    assert!(!store.stack_done("w1"));
+
+    // A later open asks only for the stack step and keeps the starting rule.
+    let retry = Stub::answering(&rules_json_answer(&[("stack-one", "Security rule.")]));
+    let next = stack::generate(
+        cfg.path(),
+        "w1",
+        repo.path(),
+        "r12-half-retry",
+        None,
+        None,
+        &retry.spawner(),
+    );
+    assert_eq!(next.status, "generated", "{:?}", next.message);
+    assert_eq!(retry.requests(), 1);
+    let store = RuleStore::load(cfg.path());
+    assert_eq!(
+        ids(store.workspace_rules("w1")),
+        vec!["start-one".to_string(), "stack-one".to_string()]
+    );
+    assert!(store.stack_done("w1"));
+}
+
+#[test]
+fn r12_a_stop_between_the_two_steps_is_honoured_with_the_same_request_id() {
+    let repo = repo_with("a.rs");
+    let cfg = tempdir().expect("cfg");
+    let gate = cfg.path().join("gate");
+    let stub = Stub::building(serde_json::json!({
+        "text": "",
+        "texts": [
+            rules_json_answer(&[("start-one", "Starting rule.")]),
+            rules_json_answer(&[("stack-one", "Security rule.")])
+        ],
+        "waitFor": gate,
+        "waitFrom": 2
+    }));
+    let request_id = "r12-between";
+    let cfg_path = cfg.path().to_path_buf();
+    let repo_path = repo.path().to_path_buf();
+    let handle = std::thread::spawn(move || {
+        let result = stack::generate(
+            &cfg_path,
+            "w1",
+            &repo_path,
+            request_id,
+            None,
+            None,
+            &stub.spawner(),
+        );
+        (result, stub)
+    });
+    // Wait until the starting rules are really saved, then Stop before step two.
+    let rules_file = cfg.path().join("quality-rules.json");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let saved = fs::read_to_string(&rules_file)
+            .map(|text| text.contains("start-one"))
+            .unwrap_or(false);
+        if saved {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "starting rules never saved"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    session::global().cancel(request_id);
+    fs::write(&gate, "go").expect("gate");
+    let (result, stub) = handle.join().expect("thread");
+    assert_eq!(result.status, "cancelled", "{:?}", result.message);
+    assert!(result.saved, "the starting rules saved are kept");
+    let message = result.message.clone().expect("message");
+    assert!(
+        message.contains("Starting rules were written, but security rules were not."),
+        "{message}"
+    );
+    assert!(stub.requests() <= 2, "step two never answered");
+    let store = RuleStore::load(cfg.path());
+    assert_eq!(
+        ids(store.workspace_rules("w1")),
+        vec!["start-one".to_string()]
+    );
+    assert!(store.starter_done("w1"));
+    assert!(!store.stack_done("w1"));
+}
+
+#[test]
+fn r12_not_git_or_no_known_stack_sends_nothing_and_says_why() {
+    let plain = tempdir().expect("plain");
+    write(plain.path(), "a.rs", "fn main() {}\n");
+    let (cfg, _) = workspace_store(serde_json::json!({
+        "rules": [make_rule("mine", "Old rule.")],
+        "starterDone": true,
+        "stackDone": false
+    }));
+    let stub = Stub::answering(&rules_json_answer(&[("never", "Never saved.")]));
+    let not_git = stack::generate(
+        cfg.path(),
+        "w1",
+        plain.path(),
+        "r12-not-git",
+        None,
+        None,
+        &stub.spawner(),
+    );
+    assert_eq!(not_git.status, "skipped", "{:?}", not_git.message);
+    let message = not_git.message.clone().expect("why");
+    assert!(message.contains("not a git repository"), "{message}");
+    assert_eq!(stub.requests(), 0);
+    assert!(!RuleStore::load(cfg.path()).stack_done("w1"));
+
+    let prose = repo_with("notes.txt");
+    let no_stack = stack::generate(
+        cfg.path(),
+        "w1",
+        prose.path(),
+        "r12-no-stack",
+        None,
+        None,
+        &stub.spawner(),
+    );
+    assert_eq!(no_stack.status, "skipped", "{:?}", no_stack.message);
+    let message = no_stack.message.clone().expect("why");
+    assert!(message.contains("stack could not be told"), "{message}");
+    assert_eq!(stub.requests(), 0);
+    assert!(!RuleStore::load(cfg.path()).stack_done("w1"));
+}
+
+#[test]
+fn r12_user_edits_while_hakiri_works_are_kept() {
+    let repo = repo_with("a.rs");
+    let (cfg, w) = workspace_store(serde_json::json!({
+        "rules": [],
+        "starterDone": true,
+        "stackDone": false
+    }));
+    let gate = cfg.path().join("gate");
+    let stub = Stub::answering_each_after_gate(
+        &[&rules_json_answer(&[("stack-one", "Security rule.")])],
+        &gate,
+    );
+    let capture = stub.capture.clone();
+    let cfg_path = cfg.path().to_path_buf();
+    let repo_path = repo.path().to_path_buf();
+    let handle = std::thread::spawn(move || {
+        let result = stack::generate(
+            &cfg_path,
+            "w1",
+            &repo_path,
+            "r12-midwork",
+            None,
+            None,
+            &stub.spawner(),
+        );
+        (result, stub)
+    });
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let asked = fs::read_to_string(&capture)
+            .map(|text| !text.trim().is_empty())
+            .unwrap_or(false);
+        if asked {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "Hakiri was never asked"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    save_rule(
+        cfg.path(),
+        &w,
+        "workspace",
+        "w1",
+        None,
+        &ok_input("mid-work"),
+    )
+    .expect("edit");
+    fs::write(&gate, "go").expect("gate");
+    let (result, stub) = handle.join().expect("thread");
+    assert_eq!(result.status, "generated", "{:?}", result.message);
+    assert_eq!(stub.requests(), 1);
+    let store = RuleStore::load(cfg.path());
+    assert_eq!(
+        ids(store.workspace_rules("w1")),
+        vec!["mid-work".to_string(), "stack-one".to_string()]
+    );
+    assert_eq!(store.workspace_rules("w1")[0].text, "Keep it simple.");
+    assert!(store.stack_done("w1"));
 }

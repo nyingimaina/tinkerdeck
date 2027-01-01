@@ -1,0 +1,118 @@
+{
+  "id": "t-20270101-110326-4c69",
+  "created": "2027-01-01T11:03:26.4529024Z",
+  "updated": "2027-01-01T11:04:05.6224087Z",
+  "turns": [
+    {
+      "who": "you",
+      "text": "For quality checks, we need to allow user to optionally configure their db, and then have hakiri inspect both the DB against the code and verify that the schema is enterprise level of solid and relationalness and speed and security and normalization and indexing e.t.c thoughts? receommendations? gaps? critique?",
+      "at": "2027-01-01T11:04:05.6162401Z",
+      "seconds": 0
+    },
+    {
+      "who": "ai",
+      "text": "Good idea, and worth building. The check today only reads code from git and sends it to Hakiri as text. I found no database support in it.\n\n**What I recommend**\n1. The app reads the database, not Hakiri. It takes only the structure (tables, columns, keys, indexes, constraints, permissions), never rows, and never changes anything. Hakiri gets that as text and never sees the password.\n2. Let plain code find the facts: no primary key, foreign key without an index, duplicate indexes, money stored as float. These are repeatable and free.\n3. Let Hakiri judge what needs judgement: normalization, missing relationships, and whether the code and schema agree.\n4. Make it its own \u0022Database\u0022 check, with its own rules and results.\n\n**Gaps in the current check**\n- A large project is sent in separate batches, so Hakiri may not see a query and its table together.\n- A result needs a file and line. A problem in the live database has neither, so results need a table or column location.\n- The rules are written for changed lines of code, so schema rules need to be separate.\n\n**Critique**\n- \u0022Enterprise level\u0022 can\u0027t be checked as it stands. It has to become a list of named rules, each with a severity.\n- Speed can only be partly judged. A development database has little data, so I would report speed risks, not claim it is fast.\n- Normalization findings are opinions. Some duplication is deliberate, so you should be able to accept a finding once and not see it again.\n- Table and column names go to your AI provider. The screen should say so.\n- \u0022Code against database\u0022 is probably the most valuable part: columns the code expects but the database lacks, and migrations never applied. Raw SQL and ORM mappings make it imperfect.\n\nI can build from this now. The one thing that shapes the first version is which database to support.",
+      "at": "2027-01-01T11:04:05.6163869Z",
+      "seconds": 39
+    }
+  ],
+  "notes": [
+    {
+      "id": "N1",
+      "kind": "observation",
+      "text": "The quality check reads only files from the git repository and sends rules plus diff or file text to Hakiri; a search of src-tauri/src and Cargo.toml showed no database driver or connection setting.",
+      "evidence": [
+        "src-tauri/src/features/quality/mod.rs:227",
+        "src-tauri/src/features/quality/mod.rs:331",
+        "search of src-tauri/src for database, connection string, postgres, sqlite: no matches"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N2",
+      "kind": "observation",
+      "text": ".sql files already count as source, so committed SQL is judged like other code, but not against a real database.",
+      "evidence": [
+        "src-tauri/src/features/quality/range.rs:88"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N3",
+      "kind": "observation",
+      "text": "Files are split into batches of limited size and each batch is judged on its own, so there is no view across the whole schema and code.",
+      "evidence": [
+        "src-tauri/src/features/quality/mod.rs:275",
+        "src-tauri/src/features/quality/mod.rs:326",
+        "src-tauri/src/features/hakiri/diff.rs:23"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N4",
+      "kind": "observation",
+      "text": "A finding must name a file in the batch and a line number, so a finding about a live database object does not fit the current result shape.",
+      "evidence": [
+        "src-tauri/src/features/quality/findings.rs:86",
+        "src-tauri/src/features/quality/findings.rs:117"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N5",
+      "kind": "observation",
+      "text": "Rule instructions are written around changed lines of code.",
+      "evidence": [
+        "src-tauri/src/features/quality/mod.rs:36",
+        "src-tauri/src/features/quality/rules.rs:132"
+      ],
+      "status": "confirmed"
+    },
+    {
+      "id": "N6",
+      "kind": "hypothesis",
+      "text": "Proposed design: the app reads schema metadata read-only, code finds mechanical problems, Hakiri judges the rest; no row data and no password is sent.",
+      "evidence": [],
+      "status": "open"
+    }
+  ],
+  "needs": [
+    "Which database engine the first version must support."
+  ],
+  "warnings": [],
+  "issue": "The quality check cannot optionally connect to a workspace\u0027s database, so it cannot review the schema (design, keys, indexes, security, speed risks) or check that the code matches it.",
+  "ready": true,
+  "choice": {
+    "text": "Which database should the first version support?",
+    "why": "Each engine is read differently, so this sets what gets built first.",
+    "options": [
+      {
+        "label": "PostgreSQL",
+        "consequence": "Detailed structure, permission and index information is available.",
+        "recommended": false
+      },
+      {
+        "label": "SQL Server",
+        "consequence": "Suits .NET projects; its own way of reading structure and permissions.",
+        "recommended": false
+      },
+      {
+        "label": "MySQL / MariaDB",
+        "consequence": "Covers many web apps; fewer security features to check.",
+        "recommended": false
+      },
+      {
+        "label": "SQLite",
+        "consequence": "Simplest, with no password, but little to check for security.",
+        "recommended": false
+      }
+    ]
+  },
+  "missing": [
+    "Which database engine comes first.",
+    "How the connection password is stored on the user\u0027s computer (it should be kept outside the project and never sent to Hakiri)."
+  ],
+  "shared": [],
+  "wanted": [],
+  "declined": []
+}

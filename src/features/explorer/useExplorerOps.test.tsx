@@ -1,5 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExplorerEntry, ExplorerOp } from "../../api/explorer";
 
 const api = vi.hoisted(() => ({
@@ -19,6 +19,7 @@ const tauri = vi.hoisted(() => ({
 }));
 vi.mock("../../api/tauri", () => tauri);
 
+import { TASK_SHOW_DELAY_MS, taskRegistry } from "../../shared/tasks/taskRegistry";
 import { useExplorerOps, type ExplorerEditorBridge } from "./useExplorerOps";
 import type { ExplorerController } from "./useExplorer";
 
@@ -43,6 +44,7 @@ beforeEach(() => {
   for (const fn of Object.values(api)) fn.mockReset();
   tauri.pickFolder.mockReset();
   tauri.pickFolder.mockResolvedValue(null);
+  taskRegistry.reset();
 });
 
 describe("useExplorerOps file operations (R9)", () => {
@@ -306,5 +308,158 @@ describe("useExplorerOps busy and failure states (A1)", () => {
     act(() => result.current.remove(file("a.txt")));
 
     expect(result.current.prompt).toBeNull();
+  });
+});
+
+describe("useExplorerOps: file operations as tasks (R6)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    taskRegistry.reset();
+  });
+  afterEach(() => {
+    act(() => taskRegistry.reset());
+    vi.useRealTimers();
+  });
+
+  it("R6: create, rename, move and delete are listed as tasks and end done", async () => {
+    const held = <T,>() => {
+      let answer!: (v: T) => void;
+      const promise = new Promise<T>((resolve) => {
+        answer = resolve;
+      });
+      return { promise, answer: (v: T) => answer(v) };
+    };
+    const { controller } = makeExplorer();
+    const created = held<string>();
+    api.create.mockReturnValueOnce(created.promise);
+    const renamed = held<ExplorerOp>();
+    api.rename.mockReturnValueOnce(renamed.promise);
+    const moved = held<ExplorerOp>();
+    api.move.mockReturnValueOnce(moved.promise);
+    const removed = held<ExplorerOp>();
+    api.remove.mockReturnValueOnce(removed.promise);
+    const { result } = renderHook(() => useExplorerOps({ explorer: controller, editor: makeEditor() }));
+
+    const step = async (label: string, start: () => void, finish: () => void) => {
+      start();
+      await act(async () => {});
+      act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+      expect(taskRegistry.getSnapshot()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ label, state: "running", visible: true })]),
+      );
+      await act(async () => finish());
+      expect(taskRegistry.getSnapshot()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ label, state: "done" })]),
+      );
+    };
+
+    await step(
+      "Creating file new.txt",
+      () => {
+        act(() => result.current.createFile(ROOT));
+        act(() => void result.current.submit("new.txt"));
+      },
+      () => created.answer("C:\\proj\\new.txt"),
+    );
+    await step(
+      "Renaming a.txt",
+      () => {
+        act(() => result.current.rename(file("a.txt")));
+        act(() => void result.current.submit("b.txt"));
+      },
+      () => renamed.answer(op("C:\\proj\\b.txt")),
+    );
+    await step(
+      "Moving a.txt",
+      () => {
+        act(() => void result.current.drop(file("a.txt"), "C:\\proj\\lib"));
+      },
+      () => moved.answer(op("C:\\proj\\lib\\a.txt")),
+    );
+    await step(
+      "Deleting a.txt",
+      () => {
+        act(() => result.current.remove(file("a.txt")));
+        act(() => void result.current.submit(""));
+      },
+      () => removed.answer(op("C:\\proj\\a.txt")),
+    );
+  });
+
+  it("R6: a refused file operation fails its task with the same reason the screen shows", async () => {
+    const { controller } = makeExplorer();
+    const reason = '"new.txt" already exists in this folder.';
+    let refuse!: (e: unknown) => void;
+    api.create.mockReturnValue(
+      new Promise((_, reject) => {
+        refuse = reject;
+      }),
+    );
+    const { result } = renderHook(() => useExplorerOps({ explorer: controller, editor: makeEditor() }));
+
+    act(() => result.current.createFile(ROOT));
+    act(() => {
+      void result.current.submit("new.txt");
+    });
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Creating file new.txt", state: "running", visible: true }),
+      ]),
+    );
+
+    await act(async () => refuse(reason));
+    expect(result.current.error).toBe(reason);
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Creating file new.txt", state: "failed", text: reason }),
+      ]),
+    );
+  });
+
+  it("R6: a second file operation running alongside a first keeps its own task", async () => {
+    const { controller } = makeExplorer();
+    let answerA!: (path: string) => void;
+    let answerB!: (path: string) => void;
+    api.create
+      .mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            answerA = resolve;
+          }),
+      )
+      .mockImplementationOnce(
+        () =>
+          new Promise<string>((resolve) => {
+            answerB = resolve;
+          }),
+      );
+    const first = renderHook(() => useExplorerOps({ explorer: controller, editor: makeEditor() }));
+    const second = renderHook(() => useExplorerOps({ explorer: controller, editor: makeEditor() }));
+
+    act(() => first.result.current.createFile(ROOT));
+    act(() => {
+      void first.result.current.submit("a.txt");
+    });
+    act(() => second.result.current.createFile(ROOT));
+    act(() => {
+      void second.result.current.submit("b.txt");
+    });
+
+    const running = taskRegistry.getSnapshot().filter((t) => t.state === "running");
+    expect(running.map((t) => t.label).sort()).toEqual(["Creating file a.txt", "Creating file b.txt"]);
+    expect(new Set(running.map((t) => t.key)).size).toBe(2);
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+
+    await act(async () => {
+      answerA("C:\\proj\\a.txt");
+      answerB("C:\\proj\\b.txt");
+    });
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Creating file a.txt", state: "done" }),
+        expect.objectContaining({ label: "Creating file b.txt", state: "done" }),
+      ]),
+    );
   });
 });

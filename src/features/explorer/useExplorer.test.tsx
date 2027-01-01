@@ -1,10 +1,11 @@
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExplorerEntry, ExplorerListing } from "../../api/explorer";
 
 const api = vi.hoisted(() => ({ list: vi.fn(), drives: vi.fn() }));
 vi.mock("../../api/explorer", () => ({ explorerApi: api }));
 
+import { TASK_SHOW_DELAY_MS, taskRegistry } from "../../shared/tasks/taskRegistry";
 import { useExplorer, MAX_CACHED_LEVELS, type ExploreOptions } from "./useExplorer";
 
 const file = (path: string): ExplorerEntry => ({ name: path.split("\\").pop() ?? path, path, isDir: false, locked: false });
@@ -601,5 +602,97 @@ describe("useExplorer", () => {
       await Promise.resolve();
     });
     expect(api.list).not.toHaveBeenCalled();
+  });
+});
+
+describe("useExplorer: listing calls as tasks (R6)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    taskRegistry.reset();
+  });
+  afterEach(() => {
+    act(() => taskRegistry.reset());
+    vi.useRealTimers();
+  });
+
+  it("R6: a folder listing the user waits on is a task, and a background re-read stays silent", async () => {
+    let answerRoot!: (v: ExplorerListing) => void;
+    api.list.mockImplementationOnce(
+      () =>
+        new Promise<ExplorerListing>((resolve) => {
+          answerRoot = resolve;
+        }),
+    );
+    const { result } = mountExceptFlush({ root: "C:\\proj", source: "home" });
+
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: "explorer:list:C:\\proj", label: "Listing proj", state: "running" }),
+      ]),
+    );
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: "explorer:list:C:\\proj", visible: true })]),
+    );
+    await act(async () => answerRoot(listing("C:\\proj", [folder("C:\\proj\\src")])));
+    await flush();
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: "explorer:list:C:\\proj", state: "done" })]),
+    );
+
+    let answerChild!: (v: ExplorerListing) => void;
+    api.list.mockImplementationOnce(
+      () =>
+        new Promise<ExplorerListing>((resolve) => {
+          answerChild = resolve;
+        }),
+    );
+    act(() => result.current.toggleFolder("C:\\proj\\src"));
+    act(() => result.current.ensure("C:\\proj\\src"));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: "explorer:list:C:\\proj\\src", label: "Listing src", state: "running" }),
+      ]),
+    );
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    await act(async () => answerChild(listing("C:\\proj\\src", [file("C:\\proj\\src\\a.ts")])));
+    await flush();
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: "explorer:list:C:\\proj\\src", state: "done" })]),
+    );
+
+    act(() => taskRegistry.reset());
+    api.list.mockImplementationOnce(() => new Promise<ExplorerListing>(() => {}));
+    await act(async () => {
+      result.current.applyExternalChanges([{ path: "C:\\proj", gone: false }]);
+      await Promise.resolve();
+    });
+    expect(api.list).toHaveBeenCalledWith("C:\\proj", false);
+    expect(taskRegistry.getSnapshot()).toEqual([]);
+  });
+
+  it("R6: the drive list is a task while it is being read", async () => {
+    let answerDrives!: (v: ExplorerEntry[]) => void;
+    api.drives.mockImplementationOnce(
+      () =>
+        new Promise<ExplorerEntry[]>((resolve) => {
+          answerDrives = resolve;
+        }),
+    );
+    const { result } = await mount({ root: "C:\\", source: "home" });
+
+    act(() => result.current.up());
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: "explorer:drives", label: "Listing drives", state: "running" }),
+      ]),
+    );
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    await act(async () => answerDrives([{ name: "C:", path: "C:\\", isDir: true, locked: false }]));
+    await flush();
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: "explorer:drives", state: "done" })]),
+    );
+    expect(result.current.drives).toHaveLength(1);
   });
 });

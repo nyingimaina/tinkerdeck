@@ -16,6 +16,7 @@ import {
   type ExplorerEntry,
   type ExplorerListing,
 } from "../../api/explorer";
+import { trackTask } from "../../shared/tasks/trackTask";
 import { parentFolder, type ExplorerRootSource } from "./root";
 import { isHiddenName, watchKey, watchPathsFor } from "./watchScope";
 
@@ -88,6 +89,13 @@ export interface ExplorerController {
   applyExternalChange: (path: string, gone?: boolean) => void;
   /** Process one notice batch, re-reading each affected shown folder only once (R3, R5). */
   applyExternalChanges: (changes: readonly ExplorerChange[]) => void;
+}
+
+/** One level read. A read the user waits on goes on the task list; a background re-read stays silent (R6). */
+function listLevel(path: string, show: boolean, background: boolean): Promise<ExplorerListing> {
+  if (background) return explorerApi.list(path, show);
+  const name = pathParts(path).pop() ?? path;
+  return trackTask({ key: `explorer:list:${path}`, label: `Listing ${name}` }, () => explorerApi.list(path, show));
 }
 
 /** A path split into whole components, so a prefix never matches a sibling (`C:\foo` vs `C:\foobar`). */
@@ -296,8 +304,7 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
           prune({ ...prev, [path]: { listing: prev[path]?.listing ?? null, loading: true, locked: false } }),
         );
       }
-      explorerApi
-        .list(path, show)
+      listLevel(path, show, background)
         .then((listing) => {
           if (!alive.current || childReq.current.get(path) !== token) return;
           if (pendingChild.current.has(path)) {
@@ -344,8 +351,7 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
       const token = ++rootReq.current;
       rootInFlight.current = true;
       if (!background) setRootLevel({ listing: null, loading: true, locked: false });
-      explorerApi
-        .list(rootPath, show)
+      listLevel(rootPath, show, background)
         .then((listing) => {
           if (token !== rootReq.current) return;
           rootInFlight.current = false;
@@ -411,8 +417,7 @@ export function useExplorer({ root, source = "none", resetKey }: ExploreOptions)
     if (!atDrives) return;
     const token = ++drivesReq.current;
     setDrivesLoading(true);
-    explorerApi
-      .drives()
+    trackTask({ key: "explorer:drives", label: "Listing drives" }, () => explorerApi.drives())
       .then((list) => {
         if (!alive.current || token !== drivesReq.current) return;
         setDrives(list);

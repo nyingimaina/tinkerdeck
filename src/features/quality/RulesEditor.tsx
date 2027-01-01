@@ -3,6 +3,7 @@ import ZestButton from "jattac.libs.web.zest-button";
 import ZestTextbox from "jattac.libs.web.zest-textbox";
 import { qualityApi, type Rule, type RuleInput, type RuleScope, type RulesView } from "../../api/quality";
 import { errorText } from "../../api/tauri";
+import { trackTask } from "../../shared/tasks/trackTask";
 import styles from "./Quality.module.css";
 
 /** The core's limits; it validates again, these only stop typing past them. */
@@ -45,12 +46,12 @@ export function RulesEditor({ workspaceId, reloadKey }: Props) {
   // Only the newest answer is shown, so a slow load never undoes a later change.
   const latest = useRef(0);
 
-  const apply = async (call: () => Promise<RulesView>): Promise<boolean> => {
+  const apply = async (label: "Loading rules" | "Saving rules", call: () => Promise<RulesView>): Promise<boolean> => {
     const turn = ++latest.current;
     setBusy(true);
     setProblem(null);
     try {
-      const next = await call();
+      const next = await trackTask({ label, workspaceId }, call);
       if (turn === latest.current) setView(next);
       return true;
     } catch (e) {
@@ -62,14 +63,14 @@ export function RulesEditor({ workspaceId, reloadKey }: Props) {
   };
 
   useEffect(() => {
-    void apply(() => qualityApi.rules(workspaceId));
+    void apply("Loading rules", () => qualityApi.rules(workspaceId));
   }, [workspaceId, reloadKey]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!editing) return;
     const { scope, originalId, rule } = editing;
-    if (await apply(() => qualityApi.saveRule(scope, workspaceId, originalId, rule))) setEditing(null);
+    if (await apply("Saving rules", () => qualityApi.saveRule(scope, workspaceId, originalId, rule))) setEditing(null);
   };
 
   const change = (part: Partial<RuleInput>) =>
@@ -117,7 +118,7 @@ export function RulesEditor({ workspaceId, reloadKey }: Props) {
                 return;
               }
               setConfirming(null);
-              void apply(() => qualityApi.deleteRule(scope, workspaceId, rule.id));
+              void apply("Saving rules", () => qualityApi.deleteRule(scope, workspaceId, rule.id));
             }}
           >
             {confirming === key ? "Confirm delete" : "Delete"}
@@ -255,7 +256,7 @@ export function RulesEditor({ workspaceId, reloadKey }: Props) {
                       aria-label={`Use shipped rule ${rule.id}`}
                       onChange={(e) => {
                         const on = e.target.checked;
-                        void apply(() => qualityApi.setDefaultEnabled(workspaceId, rule.id, on));
+                        void apply("Saving rules", () => qualityApi.setDefaultEnabled(workspaceId, rule.id, on));
                       }}
                     />
                     Switched on

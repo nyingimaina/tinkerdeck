@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { editorApi } from "../../api/editor";
 import { errorText } from "../../api/tauri";
 import { mimeOf, type PreviewKind } from "../../state/previews";
+import { trackTask } from "../../shared/tasks/trackTask";
 import styles from "./PreviewPane.module.css";
 
 interface Props {
@@ -83,7 +84,7 @@ function FileBlob({
 }) {
   const { url, error } = useBlobUrl(async () => {
     if (!path) throw new Error("This file has not been saved yet.");
-    const bytes = await editorApi.readBytes(path);
+    const bytes = await trackTask({ key: `preview:${path}`, label: `Reading ${title}` }, () => editorApi.readBytes(path));
     return new Blob([bytes as BlobPart], { type: mimeOf(title) });
   }, [path, title, reloadRevision]);
   if (error) {

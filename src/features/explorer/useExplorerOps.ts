@@ -12,6 +12,7 @@ import {
   type ExplorerRepath,
 } from "../../api/explorer";
 import { errorText, pickFolder } from "../../api/tauri";
+import { trackTask } from "../../shared/tasks/trackTask";
 import { parentFolder } from "./root";
 import type { ExplorerPrompt } from "./ExplorerDialogs";
 import type { ExplorerController } from "./useExplorer";
@@ -109,7 +110,7 @@ export function useExplorerOps({ explorer, editor, onCommitted }: ExplorerOpsOpt
 
   const doCreate = useCallback(
     async (parent: string, item: ExplorerItemKind, name: string) => {
-      await explorerApi.create(parent, name, item);
+      await trackTask({ label: `Creating ${item} ${name}` }, () => explorerApi.create(parent, name, item));
       reloadFolder(parent);
     },
     [reloadFolder],
@@ -118,7 +119,7 @@ export function useExplorerOps({ explorer, editor, onCommitted }: ExplorerOpsOpt
   const doRename = useCallback(
     async (entry: ExplorerEntry, name: string) => {
       const before = parentFolder(entry.path);
-      const result = await explorerApi.rename(entry.path, name);
+      const result = await trackTask({ label: `Renaming ${entry.name}` }, () => explorerApi.rename(entry.path, name));
       editor?.applyRepaths(result.repaths);
       forgetUnder(entry.path);
       if (before) reloadFolder(before);
@@ -132,7 +133,7 @@ export function useExplorerOps({ explorer, editor, onCommitted }: ExplorerOpsOpt
   const doMove = useCallback(
     async (entry: ExplorerEntry, into: string) => {
       const before = parentFolder(entry.path);
-      const result = await explorerApi.move(entry.path, into);
+      const result = await trackTask({ label: `Moving ${entry.name}` }, () => explorerApi.move(entry.path, into));
       editor?.applyRepaths(result.repaths);
       forgetUnder(entry.path);
       if (before) reloadFolder(before);
@@ -148,7 +149,7 @@ export function useExplorerOps({ explorer, editor, onCommitted }: ExplorerOpsOpt
       // Wait for the last keystrokes to reach the core first, so the tab lands in the bin with its
       // latest text rather than losing them (A4).
       if (editor) await editor.flushPending();
-      const result = await explorerApi.remove(entry.path);
+      const result = await trackTask({ label: `Deleting ${entry.name}` }, () => explorerApi.remove(entry.path));
       editor?.applyClosed(result.closed);
       forgetUnder(entry.path);
       const parent = parentFolder(entry.path);

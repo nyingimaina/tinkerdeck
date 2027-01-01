@@ -4,6 +4,7 @@ import ZestTextbox from "jattac.libs.web.zest-textbox";
 import type { CheckMode, CheckResult } from "../../api/quality";
 import { api, errorText } from "../../api/tauri";
 import { stepText } from "../../shared/tasks/taskRegistry";
+import { trackTask } from "../../shared/tasks/trackTask";
 import type { CommitInfo } from "../../state/git";
 import { PLAIN_CLICK } from "./chartStyle";
 import { dismissResult, MODE_LABELS, startCheck, stopCheck, useCheckRun, type CheckRange } from "./checkRuns";
@@ -49,7 +50,9 @@ export function QualityControls({ workspaceId, included, waiting, workspaceName,
     if (mode !== "since") return;
     let current = true;
     setCommitsProblem(null);
-    api.gitLog(workspaceId, RECENT_COMMITS).then(
+    trackTask({ key: `commits:${workspaceId}`, label: "Loading commits", workspaceId }, () =>
+      api.gitLog(workspaceId, RECENT_COMMITS),
+    ).then(
       (list) => current && setCommits(list),
       (e) => current && setCommitsProblem(errorText(e)),
     );

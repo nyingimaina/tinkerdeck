@@ -26,6 +26,7 @@ vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn(), save: vi.fn() }));
 
 import { editorApi } from "../api/editor";
+import { taskRegistry } from "../shared/tasks/taskRegistry";
 import { useEditor, type EditorController } from "./useEditor";
 
 const m = editorApi as unknown as Record<string, ReturnType<typeof vi.fn>>;
@@ -72,6 +73,7 @@ const mount = async () => {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  taskRegistry.reset();
   ctl = { current: undefined as unknown as EditorController };
   openedCb = null;
   onOpened.mockReset();
@@ -893,6 +895,141 @@ describe("clean editor tab reload (R5, R6, A1, A2)", () => {
     expect(m.snapshot).not.toHaveBeenCalled();
     expect(m.save).not.toHaveBeenCalled();
     expect(m.discard).not.toHaveBeenCalled();
+  });
+});
+
+describe("every file call is listed as a task (R6)", () => {
+  const deferred = <T,>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
+  const running = () => taskRegistry.getSnapshot().filter((t) => t.state === "running");
+
+  it("R6: opening a file and a search hit list the file while pending and still open it", async () => {
+    await mount();
+    const first = deferred<ReturnType<typeof doc>>();
+    m.open.mockReturnValueOnce(first.promise);
+    let opening!: Promise<void>;
+    act(() => {
+      opening = ctl.current.openPath("C:/x/big.txt");
+    });
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ label: "Opening big.txt", state: "running" }]);
+    await act(async () => {
+      first.resolve(doc("big", "text"));
+      await opening;
+    });
+    expect(running()).toEqual([]);
+    expect(ctl.current.tabs.map((t) => t.id)).toEqual(["big"]);
+
+    const second = deferred<ReturnType<typeof doc>>();
+    m.open.mockReturnValueOnce(second.promise);
+    let openingAt!: Promise<void>;
+    act(() => {
+      openingAt = ctl.current.openAt("C:/x/hit.txt", 3);
+    });
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ label: "Opening hit.txt", state: "running" }]);
+    await act(async () => {
+      second.resolve(doc("hit", "a\nb\nc"));
+      await openingAt;
+    });
+    expect(running()).toEqual([]);
+    expect(ctl.current.reveal).toMatchObject({ id: "hit", line: 3 });
+  });
+
+  it("R6: loading the file in front lists it while pending and still loads its text", async () => {
+    m.list.mockResolvedValue({ open: [entry("a")], bin: [] });
+    const pendingLoad = deferred<ReturnType<typeof doc>>();
+    m.load.mockReturnValue(pendingLoad.promise);
+    await mount();
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ label: "Loading a.txt", state: "running" }]);
+    await act(async () => {
+      pendingLoad.resolve(doc("a", "alpha"));
+    });
+    await flush();
+    expect(ctl.current.active?.content).toBe("alpha");
+    expect(running()).toEqual([]);
+  });
+
+  it("R6: saving lists the document while pending, and a failure leaves the same message", async () => {
+    m.list.mockResolvedValue({ open: [entry("a")], bin: [] });
+    m.load.mockResolvedValue(doc("a", "alpha"));
+    await mount();
+    act(() => ctl.current.setContent("a", "alpha!"));
+    const pendingSave = deferred<ReturnType<typeof doc>>();
+    m.save.mockReturnValue(pendingSave.promise);
+    let saving!: Promise<boolean>;
+    act(() => {
+      saving = ctl.current.save("a");
+    });
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ label: "Saving a.txt", state: "running" }]);
+    await act(async () => {
+      pendingSave.resolve(doc("a", "alpha!"));
+      expect(await saving).toBe(true);
+    });
+    expect(ctl.current.tabs[0].dirty).toBe(false);
+    expect(running()).toEqual([]);
+
+    act(() => ctl.current.setContent("a", "alpha!!"));
+    const failing = deferred<ReturnType<typeof doc>>();
+    m.save.mockReturnValue(failing.promise);
+    let failingSave!: Promise<boolean>;
+    act(() => {
+      failingSave = ctl.current.save("a");
+    });
+    await flush(1000);
+    await act(async () => {
+      failing.reject("Disk is full");
+      expect(await failingSave).toBe(false);
+    });
+    expect(ctl.current.error).toBe("Disk is full");
+    expect(ctl.current.saveError).toEqual({ id: "a", message: "Disk is full" });
+    expect(taskRegistry.getSnapshot()).toMatchObject([
+      { label: "Saving a.txt", state: "failed", text: "Disk is full" },
+    ]);
+  });
+
+  it("R6: restoring from the bin lists the file while pending and still restores it", async () => {
+    m.list.mockResolvedValue({ open: [], bin: [entry("old", { dirty: true, binnedAt: 1 })] });
+    await mount();
+    expect(ctl.current.bin.map((b) => b.id)).toEqual(["old"]);
+    const pendingRestore = deferred<ReturnType<typeof doc>>();
+    m.restore.mockReturnValue(pendingRestore.promise);
+    m.list.mockResolvedValue({ open: [], bin: [] });
+    let restoring!: Promise<void>;
+    act(() => {
+      restoring = ctl.current.restore("old");
+    });
+    expect(taskRegistry.getSnapshot()).toMatchObject([{ label: "Restoring old.txt", state: "running" }]);
+    await act(async () => {
+      pendingRestore.resolve(doc("old", "draft", { dirty: true }));
+      await restoring;
+    });
+    expect(ctl.current.tabs.map((t) => t.id)).toEqual(["old"]);
+    expect(running()).toEqual([]);
+  });
+
+  it("R6: a failed open is marked failed with the same reason the screen shows", async () => {
+    await mount();
+    const pendingOpen = deferred<ReturnType<typeof doc>>();
+    m.open.mockReturnValue(pendingOpen.promise);
+    let opening!: Promise<void>;
+    act(() => {
+      opening = ctl.current.openPath("C:/x/gone.txt");
+    });
+    await flush(1000);
+    await act(async () => {
+      pendingOpen.reject("The file was not found: C:/x/gone.txt");
+      await opening;
+    });
+    expect(ctl.current.error).toBe("The file was not found: C:/x/gone.txt");
+    expect(taskRegistry.getSnapshot()).toMatchObject([
+      { label: "Opening gone.txt", state: "failed", text: "The file was not found: C:/x/gone.txt" },
+    ]);
   });
 });
 

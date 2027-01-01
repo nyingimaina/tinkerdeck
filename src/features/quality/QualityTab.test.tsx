@@ -554,3 +554,96 @@ describe("quality tab: rules", () => {
     expect(screen.getByLabelText("Rule wording")).toHaveValue("Something");
   });
 });
+
+describe("quality tab: rules and commit list calls as tasks (R6)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+  });
+  afterEach(() => {
+    act(() => taskRegistry.reset());
+    vi.useRealTimers();
+  });
+
+  it("R6: loading rules is listed for the workspace and ends done", async () => {
+    let answer!: (view: RulesView) => void;
+    quality.rules.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    render(<QualityTab workspaceId="w" workspaceName="Shop" />);
+
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Loading rules", workspaceId: "w", state: "running", visible: true }),
+      ]),
+    );
+    await act(async () => answer(RULES));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Loading rules", workspaceId: "w", state: "done" }),
+      ]),
+    );
+    expect(screen.getByText("Workspace words.")).toBeInTheDocument();
+  });
+
+  it("R6: saving rules is listed and a refused save fails the task with the same reason shown", async () => {
+    let refuse!: (reason: string) => void;
+    quality.saveRule.mockReturnValue(
+      new Promise((_, reject) => {
+        refuse = reject;
+      }),
+    );
+    await openRules();
+    fireEvent.click(button("Add rule"));
+    type("Rule wording", "No magic numbers!");
+    type("Rule check", "A literal number appears.");
+    fireEvent.click(button("Save rule"));
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Saving rules", workspaceId: "w", state: "running", visible: true }),
+      ]),
+    );
+
+    const reason = "This rule is missing a check (how it is judged).";
+    await act(async () => refuse(reason));
+    expect(await screen.findByRole("alert")).toHaveTextContent(reason);
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Saving rules", workspaceId: "w", state: "failed", text: reason }),
+      ]),
+    );
+  });
+
+  it("R6: loading the recent commits for the picker is listed as a task and ends done", async () => {
+    let answer!: (v: { hash: string; short: string; subject: string }[]) => void;
+    tauri.gitLog.mockReturnValue(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+    await open();
+    fireEvent.click(screen.getByRole("radio", { name: "Changed since a commit I pick" }));
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          key: "commits:w",
+          label: "Loading commits",
+          workspaceId: "w",
+          state: "running",
+          visible: true,
+        }),
+      ]),
+    );
+    await act(async () => answer([{ hash: "abc123", short: "abc", subject: "first" }]));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: "commits:w", state: "done" }),
+      ]),
+    );
+    expect(tauri.gitLog).toHaveBeenCalledWith("w", 50);
+  });
+});

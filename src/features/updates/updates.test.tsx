@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { UpdateBanner, UpdateDialog, UpdateSettingsBlock } from "./UpdateUI";
 import { useUpdates } from "../../state/useUpdates";
 import type { UpdateInfo } from "../../state/model";
-import { taskRegistry } from "../../shared/tasks/taskRegistry";
+import { TASK_SHOW_DELAY_MS, taskRegistry } from "../../shared/tasks/taskRegistry";
 
 const h = vi.hoisted(() => ({
   progressCb: null as null | ((p: { done: number; total: number }) => void),
@@ -144,6 +144,30 @@ describe("useUpdates", () => {
 
     expect(taskRegistry.getSnapshot()).toMatchObject([{ state: "running", cancel: null, text: "Installing update…" }]);
     taskRegistry.reset();
+  });
+
+  it("R6: a manual check is listed as a pending task while the hourly automatic check stays out of the list", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      taskRegistry.reset();
+      h.api.checkUpdate.mockImplementation(() => new Promise(() => {}));
+      const { result } = setup();
+      await waitFor(() => expect(h.api.checkUpdate).toHaveBeenCalledWith(false));
+      act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+      expect(taskRegistry.getSnapshot()).toEqual([]);
+
+      act(() => void result.current.checkNow());
+      expect(taskRegistry.getSnapshot()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ label: "Checking for updates", state: "running" })]),
+      );
+      act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+      expect(taskRegistry.getSnapshot()).toEqual([
+        expect.objectContaining({ label: "Checking for updates", state: "running", visible: true, cancel: null }),
+      ]);
+    } finally {
+      taskRegistry.reset();
+      vi.useRealTimers();
+    }
   });
 
   it("an installer that will not start is reported", async () => {

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { api, errorText, pickFolder, type ShellInfo } from "./api/tauri";
 import { explorerApi } from "./api/explorer";
+import { trackTask } from "./shared/tasks/trackTask";
 import { AppFooter } from "./features/apps/AppFooter";
 import { Banner } from "./features/apps/Banner";
 import { Dialog } from "./features/apps/Dialog";
@@ -1543,7 +1544,7 @@ export function App() {
     const folder = await pickFolder();
     if (!folder) return;
     try {
-      const found = await api.detectWorkspace(folder);
+      const found = await trackTask({ label: "Detecting terminals" }, () => api.detectWorkspace(folder));
       const fresh = newApp();
       const terminals = found.map((s) => suggestionToTerminal(s));
       terminals.forEach((t, i) => (t.name = uniqueName(t.name, terminals.slice(0, i).map((x) => x.name))));

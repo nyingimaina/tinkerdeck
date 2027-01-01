@@ -204,6 +204,34 @@ describe("workspace search (R2, R3)", () => {
     expect(await screen.findByText("FRESH MATCH")).toBeInTheDocument();
   });
 
+  it("R6: typing a new term replaces the earlier search task instead of piling up entries", async () => {
+    const first = deferred();
+    const second = deferred();
+    vi.mocked(explorerApi.find)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(second.promise);
+    renderSearch();
+
+    const input = await screen.findByLabelText("Search workspace text");
+    await userEvent.type(input, "old");
+    await waitFor(() => expect(explorerApi.find).toHaveBeenCalledTimes(1));
+    expect(searchTask()).toMatchObject({ state: "running" });
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "new");
+    expect(taskRegistry.getSnapshot().filter((t) => t.key === "finder:search")).toHaveLength(0);
+
+    await waitFor(() => expect(explorerApi.find).toHaveBeenCalledTimes(2));
+    const searches = taskRegistry.getSnapshot().filter((t) => t.key === "finder:search");
+    expect(searches).toHaveLength(1);
+    expect(searches[0]).toMatchObject({ state: "running" });
+
+    await act(async () => {
+      second.resolve(reply([]));
+      first.resolve(reply([]));
+    });
+  });
+
   it("R3: the search panel shows the shared scope control and reflects the one shared scope", async () => {
     const onToggleScope = vi.fn();
     const view = renderSearch({ onToggleScope });

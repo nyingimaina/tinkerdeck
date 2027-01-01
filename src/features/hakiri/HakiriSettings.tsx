@@ -6,6 +6,7 @@ import {
   type HakiriStatus,
   type ModelListing,
 } from "../../api/tauri";
+import { trackTask } from "../../shared/tasks/trackTask";
 import { Dialog } from "../apps/Dialog";
 import { modelChoices, type ModelFallback } from "./modelChoices";
 import { decodeSelection, encodeSelection, toolForModel } from "./modelSelection";
@@ -68,6 +69,15 @@ function fallbackText(reason: ModelFallback): string {
   }
 }
 
+/** Both Hakiri calls go on the task list, so a slow one never looks like a hang (R6). */
+const askStatus = () => trackTask({ label: "Checking Hakiri" }, () => api.hakiriStatus());
+const askModels = (label: string) =>
+  trackTask(
+    { label },
+    () => api.hakiriModels(),
+    (report) => (report.listed ? null : fallbackText("notListed")),
+  );
+
 /**
  * The Hakiri settings screen (R3, R4, R5, R6, R7). It reads the saved model, availability and
  * executable location once when it opens and, when Hakiri is available, runs one bounded model
@@ -96,7 +106,7 @@ export function HakiriSettingsBody() {
   const listModels = async () => {
     setListing({ kind: "loading" });
     try {
-      const report = await api.hakiriModels();
+      const report = await askModels("Loading Hakiri models");
       if (!mounted.current) return;
       setListing({ kind: "ready", listing: report });
     } catch (e) {
@@ -107,7 +117,7 @@ export function HakiriSettingsBody() {
 
   const reload = async () => {
     try {
-      const next: HakiriStatus = await api.hakiriStatus();
+      const next: HakiriStatus = await askStatus();
       if (!mounted.current) return;
       setStatus({
         kind: "ready",
@@ -178,7 +188,7 @@ export function HakiriSettingsBody() {
 
   const refreshAfterLocation = async (path: string | null) => {
     try {
-      const next: HakiriStatus = await api.hakiriStatus();
+      const next: HakiriStatus = await askStatus();
       if (!mounted.current) return;
       setStatus({
         kind: "ready",
@@ -253,7 +263,7 @@ export function HakiriSettingsBody() {
     const shown = draft.trim() !== (savedModel ?? "") ? draft.trim() : (savedModel ?? "");
     setTestResult({ kind: "running", message: "Testing Hakiri." });
     try {
-      const report = await api.hakiriModels();
+      const report = await askModels("Testing Hakiri");
       if (!mounted.current) return;
       if (!report.listed) {
         setTestResult({

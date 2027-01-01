@@ -4,8 +4,9 @@
 // second trigger is refused synchronously, so the controller is never asked to start a second merge,
 // commit, discard or Hakiri request. Reads (refresh, load*, readConflictFile) and cancel/dismiss stay
 // outside, so the panel can always stop a long proposal request. busy and label come from the task.
+import { useSyncExternalStore } from "react";
 import type { GitController } from "../../state/useGit";
-import { useTasks } from "../../shared/tasks/taskRegistry";
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
 import { ASK_HAKIRI, blockingGitTask, runGitTask } from "./gitTask";
 
 export interface GitOperations {
@@ -21,11 +22,14 @@ export interface GitOperations {
 const folderOf = (key: string) => key.slice("git:".length).split(/[\\/]/).filter(Boolean).pop();
 
 export function useGitOperations(controller: GitController): GitOperations {
-  const tasks = useTasks();
   const repo = controller.info?.toplevel ?? null;
   const workspaceId = controller.workspaceId ?? null;
   const key = `git:${repo ?? workspaceId ?? ""}`;
-  const running = blockingGitTask(tasks, key);
+  // Track only the blocking task (A1): publishes about other tasks leave that reference unchanged, so
+  // subscribing to the whole list would re-render for every unrelated task started or finished.
+  const running = useSyncExternalStore(taskRegistry.subscribe, () =>
+    blockingGitTask(taskRegistry.getSnapshot(), key),
+  );
   const elsewhere = running && running.key !== key && !(workspaceId && running.workspaceId === workspaceId);
   const folder = elsewhere ? folderOf(running.key) : null;
   const label = running ? (folder ? `${running.label} in ${folder}` : running.label) : controller.busy;

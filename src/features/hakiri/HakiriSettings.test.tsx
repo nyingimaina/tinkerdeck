@@ -1,7 +1,7 @@
 import { StrictMode } from "react";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { HakiriToolModels, ModelListing } from "../../api/tauri";
 
 const { api, pickExecutable } = vi.hoisted(() => ({
@@ -21,6 +21,7 @@ vi.mock("../../api/tauri", () => ({
   errorText: (e: unknown) => (typeof e === "string" ? e : String(e)),
 }));
 
+import { TASK_SHOW_DELAY_MS, taskRegistry } from "../../shared/tasks/taskRegistry";
 import { HakiriSettings, HakiriSettingsBody } from "./HakiriSettings";
 
 const tool = (over: Partial<HakiriToolModels> = {}): HakiriToolModels => ({
@@ -628,6 +629,89 @@ describe("Picking the AI tool and model", () => {
     renderScreen();
 
     expect(await within(dialog()).findByText("opencode-go/glm-5.3 (opencode)")).toBeInTheDocument();
+  });
+});
+
+describe("Hakiri settings: status and model calls as tasks (R6)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    taskRegistry.reset();
+  });
+  afterEach(() => {
+    act(() => taskRegistry.reset());
+    vi.useRealTimers();
+  });
+
+  it("R6: a slow status check and model listing are listed as tasks and end as done", async () => {
+    let answerStatus!: (v: { available: boolean; commitMessageModel: null; executablePath: null }) => void;
+    let answerModels!: (v: ModelListing) => void;
+    api.hakiriStatus.mockReturnValue(
+      new Promise((resolve) => {
+        answerStatus = resolve;
+      }),
+    );
+    api.hakiriModels.mockReturnValue(
+      new Promise((resolve) => {
+        answerModels = resolve;
+      }),
+    );
+    renderScreen();
+
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ label: "Checking Hakiri", state: "running" })]),
+    );
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ label: "Checking Hakiri", state: "running", visible: true })]),
+    );
+    await act(async () => answerStatus({ available: true, commitMessageModel: null, executablePath: null }));
+    await waitFor(() =>
+      expect(taskRegistry.getSnapshot()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ label: "Checking Hakiri", state: "done" }),
+          expect.objectContaining({ label: "Loading Hakiri models", state: "running" }),
+        ]),
+      ),
+    );
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Loading Hakiri models", state: "running", visible: true }),
+      ]),
+    );
+    await act(async () => answerModels(listing()));
+    await waitFor(() =>
+      expect(taskRegistry.getSnapshot()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ label: "Loading Hakiri models", state: "done" })]),
+      ),
+    );
+  });
+
+  it("R6: a listing Hakiri did not return fails the task with the screen's wording", async () => {
+    let answerModels!: (v: ModelListing) => void;
+    api.hakiriModels.mockReturnValue(
+      new Promise((resolve) => {
+        answerModels = resolve;
+      }),
+    );
+    renderScreen();
+    await waitFor(() => expect(api.hakiriModels).toHaveBeenCalled());
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ label: "Loading Hakiri models", state: "running" })]),
+    );
+
+    await act(async () => answerModels({ listed: false, tools: [] }));
+    expect(await within(dialog()).findByText(/Hakiri did not return a usable model list/)).toBeInTheDocument();
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          label: "Loading Hakiri models",
+          state: "failed",
+          text: "Hakiri did not return a usable model list.",
+        }),
+      ]),
+    );
   });
 });
 

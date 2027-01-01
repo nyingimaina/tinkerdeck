@@ -18,6 +18,8 @@ import { closeLintPanel, diagnosticCount, lintGutter, openLintPanel, setDiagnost
 import { highlightSelectionMatches, searchKeymap } from "@codemirror/search";
 import { oneDark } from "@codemirror/theme-one-dark";
 import { diagnosticsApi, type AnalyzerDiagnostic } from "../../api/diagnostics";
+import { taskRegistry } from "../../shared/tasks/taskRegistry";
+import { trackTask } from "../../shared/tasks/trackTask";
 import type { Theme } from "../../themes/types";
 import { copyText } from "../explorer/clipboard";
 import { createAnalyzerTracker, analyzerForFile } from "./analyzerTrigger";
@@ -92,6 +94,15 @@ interface Props {
 
 const TYPING_MS = 150;
 const SAVE_SETTLE_MS = 50;
+const ANALYZE_PREFIX = "analyze:";
+
+/** Take away every running analysis task, or only those whose document is no longer in `keep`. */
+function dropAnalyzerTasks(keep?: ReadonlySet<string>) {
+  for (const task of taskRegistry.getSnapshot()) {
+    if (task.state !== "running" || !task.key.startsWith(ANALYZE_PREFIX)) continue;
+    if (!keep || !keep.has(task.key.slice(ANALYZE_PREFIX.length))) taskRegistry.drop(task.key);
+  }
+}
 
 export default function CodeSurface({
   docId,
@@ -189,7 +200,10 @@ export default function CodeSurface({
     const pathNow = meta.current.path;
     if (!pathNow) return;
     const token = tokens.current.begin(docId);
-    void diagnosticsApi.analyze(pathNow).then(
+    void trackTask(
+      { key: `${ANALYZE_PREFIX}${docId}`, label: `Checking code: ${meta.current.filename}`, stripOnly: true },
+      () => diagnosticsApi.analyze(pathNow),
+    ).then(
       (raw) => applyAnalyzerResult(docId, token, Array.isArray(raw) ? raw : []),
       () => applyAnalyzerResult(docId, token, []),
     );
@@ -462,6 +476,7 @@ export default function CodeSurface({
       pendingSaves.current.clear();
       lastEffectDocId.current = null;
       tokens.current.retain([]);
+      dropAnalyzerTasks();
       emit();
       v.destroy();
       view.current = null;
@@ -595,6 +610,7 @@ export default function CodeSurface({
       pendingSaves.current.delete(id);
     }
     tokens.current.retain([...keep]);
+    dropAnalyzerTasks(keep);
   }, [live]);
 
   // A content-search hit lands on its line once, in Raw: move the caret there, centre the view and

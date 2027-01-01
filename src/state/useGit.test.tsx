@@ -1,13 +1,14 @@
 import { act, fireEvent, render, renderHook, screen, waitFor } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useLayoutEffect } from "react";
-import type { BranchDelete, ConflictProposal, GitProposal, MergeOutcome, RepoInfo } from "./git";
+import type { BranchDelete, CommitFile, CommitInfo, ConflictProposal, GitProposal, MergeOutcome, RepoInfo } from "./git";
 
 vi.mock("../api/tauri", () => ({
   api: {
     gitInfo: vi.fn(async () => null),
     gitChanges: vi.fn(async () => []),
     gitLog: vi.fn(async () => []),
+    gitCommitFiles: vi.fn(async () => []),
     gitBranches: vi.fn(async () => ({ current: "main", local: ["main"], remote: [] })),
     gitSwitch: vi.fn(async () => undefined),
     gitCreateBranch: vi.fn(async () => undefined),
@@ -57,13 +58,14 @@ import { useGit } from "./useGit";
 import { ChangesView } from "../features/git/ChangesView";
 import { resetCommitRuns, startCommitMessage, useCommitDraft } from "../features/git/commitRuns";
 import { useGitOperations } from "../features/git/useGitOperations";
-import { taskRegistry } from "../shared/tasks/taskRegistry";
+import { TASK_SHOW_DELAY_MS, taskRegistry } from "../shared/tasks/taskRegistry";
 
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(api.gitInfo).mockResolvedValue(null);
   vi.mocked(api.gitChanges).mockResolvedValue([]);
   vi.mocked(api.gitLog).mockResolvedValue([]);
+  vi.mocked(api.gitCommitFiles).mockResolvedValue([]);
   vi.mocked(api.gitBranches).mockResolvedValue({ current: "main", local: ["main"], remote: [] });
   vi.mocked(api.gitSwitch).mockResolvedValue(undefined);
   vi.mocked(api.gitCreateBranch).mockResolvedValue(undefined);
@@ -839,5 +841,127 @@ describe("a direct workspace switch never shows the other repository (R14, A1)",
     expect(result.current.branches).toBeNull();
     expect(result.current.changes).toBeNull();
     expect(result.current.commits).toBeNull();
+  });
+});
+
+describe("Git history and commit file calls as tasks (R6)", () => {
+  const commit: CommitInfo = {
+    hash: "abc",
+    short: "abc",
+    parents: [],
+    subject: "first",
+    author: "A",
+    date: 1,
+    refs: [],
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    taskRegistry.reset();
+  });
+  afterEach(() => {
+    act(() => taskRegistry.reset());
+    vi.useRealTimers();
+  });
+
+  it("R6: loading history is listed for the workspace and ends done", async () => {
+    let answer!: (v: CommitInfo[]) => void;
+    vi.mocked(api.gitLog).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const { result } = renderHook(() => useGit("app"));
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.loadHistory();
+    });
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: "history:app", label: "Loading history", workspaceId: "app", state: "running" }),
+      ]),
+    );
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    await act(async () => answer([commit]));
+    await act(async () => {
+      await pending;
+    });
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: "history:app", state: "done" })]),
+    );
+    expect(result.current.commits).toEqual([commit]);
+  });
+
+  it("R6: loading a commit's files is listed and a failure fails the task with git's reason", async () => {
+    const reason = "error: bad revision";
+    let refuse!: (e: unknown) => void;
+    vi.mocked(api.gitCommitFiles).mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          refuse = reject;
+        }),
+    );
+    const { result } = renderHook(() => useGit("app"));
+    let pending!: Promise<CommitFile[]>;
+    act(() => {
+      pending = result.current.loadCommitFiles("abc");
+    });
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Loading commit files", workspaceId: "app", state: "running" }),
+      ]),
+    );
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    let caught: unknown = null;
+    await act(async () => {
+      refuse(reason);
+      await pending.then(
+        () => {},
+        (e) => {
+          caught = e;
+        },
+      );
+    });
+    expect(caught).toBe(reason);
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: "Loading commit files", workspaceId: "app", state: "failed", text: reason }),
+      ]),
+    );
+  });
+
+  it("R6: only the first successful history poll is listed; later polls stay silent", async () => {
+    let answer!: (v: CommitInfo[]) => void;
+    vi.mocked(api.gitLog).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const { result, rerender } = renderHook(({ refreshKey }) => useGit("app", { history: true, refreshKey }), {
+      initialProps: { refreshKey: 0 },
+    });
+    await waitFor(() => expect(api.gitLog).toHaveBeenCalledTimes(1));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: "history:app", label: "Loading history", state: "running" }),
+      ]),
+    );
+    act(() => void vi.advanceTimersByTime(TASK_SHOW_DELAY_MS));
+    await act(async () => answer([commit]));
+    await waitFor(() => expect(result.current.commits).toEqual([commit]));
+    expect(taskRegistry.getSnapshot()).toEqual(
+      expect.arrayContaining([expect.objectContaining({ key: "history:app", state: "done" })]),
+    );
+
+    act(() => taskRegistry.reset());
+    vi.mocked(api.gitLog).mockResolvedValue([commit]);
+    rerender({ refreshKey: 1 });
+    await waitFor(() => expect(api.gitLog).toHaveBeenCalledTimes(2));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(taskRegistry.getSnapshot()).toEqual([]);
   });
 });
